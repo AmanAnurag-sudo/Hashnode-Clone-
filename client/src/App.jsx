@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
+import ProfilePage from './ProfilePage.jsx'
 import './App.css'
 
 const avatarColors = ['avatar-lilac', 'avatar-sky', 'avatar-peach', 'avatar-mint']
+
+function isPublishedApiPost(post) {
+  return Boolean(post && (
+    (post.status === 'published' && post.isPublished !== false) ||
+    (post.status === undefined && post.isPublished === true)
+  ))
+}
 
 function mapApiPost(post) {
   const author = post.author && typeof post.author === 'object' ? post.author : {}
@@ -44,7 +52,7 @@ function mapApiPost(post) {
     author: authorName,
     username: typeof author.username === 'string' && author.username.trim()
       ? author.username.trim()
-      : 'community',
+      : '',
     date,
     slug: post.slug || post._id,
     title: typeof post.title === 'string' && post.title.trim()
@@ -62,6 +70,17 @@ function mapApiPost(post) {
     artSymbol: firstTag.slice(0, 2).toUpperCase() || '✦',
     artCaption: 'A story from the developer community',
     following: Boolean(post.following),
+  }
+}
+
+function getProfileUsernameFromPath() {
+  const match = window.location.pathname.match(/^\/users\/([^/]+)\/?$/)
+  if (!match) return ''
+
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return match[1]
   }
 }
 
@@ -133,7 +152,7 @@ function ThemeToggle({ theme, onToggle }) {
   )
 }
 
-function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, onLogout }) {
+function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, currentUser, onLogout, onNavigateProfile }) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
 
   return (
@@ -170,7 +189,22 @@ function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, onLo
             <span>Write</span>
           </a>
           {isAuthenticated ? (
-            <button className="sign-in-button" type="button" onClick={onLogout}>Log out</button>
+            <>
+              {currentUser?.username && (
+                <a
+                  className="sign-in-button header-profile-link"
+                  href={`/users/${encodeURIComponent(currentUser.username)}`}
+                  onClick={(event) => {
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    event.preventDefault()
+                    onNavigateProfile(currentUser.username)
+                  }}
+                >
+                  Profile
+                </a>
+              )}
+              <button className="sign-in-button" type="button" onClick={onLogout}>Log out</button>
+            </>
           ) : (
             <a className="sign-in-button" href="/login">Sign in</a>
           )}
@@ -356,7 +390,7 @@ function Sidebar({ activeItem, onNavigate }) {
   )
 }
 
-function PostCard({ post, isLiked, isBookmarked, onLike, onBookmark, onOpenPost }) {
+function PostCard({ post, isLiked, isBookmarked, onLike, onBookmark, onOpenPost, onNavigateProfile }) {
   const [avatarImageFailed, setAvatarImageFailed] = useState(false)
   const [coverImageFailed, setCoverImageFailed] = useState(false)
   const showAvatarImage = post.avatarImage && !avatarImageFailed
@@ -366,19 +400,41 @@ function PostCard({ post, isLiked, isBookmarked, onLike, onBookmark, onOpenPost 
     <article className="post-card">
       <div className="post-main">
         <div className="post-author">
-          <div className={`avatar ${post.avatarColor}`} aria-hidden="true">
-            {showAvatarImage ? (
-              <img
-                className="post-avatar-image"
-                src={post.avatarImage}
-                alt=""
-                onError={() => setAvatarImageFailed(true)}
-              />
-            ) : post.initials}
-          </div>
+          <a
+            className="post-author-profile-link"
+            href={post.username ? `/users/${encodeURIComponent(post.username)}` : undefined}
+            aria-label={post.username ? `View ${post.author}'s profile` : undefined}
+            onClick={(event) => {
+              if (!post.username) return
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              onNavigateProfile(post.username)
+            }}
+          >
+            <div className={`avatar ${post.avatarColor}`} aria-hidden="true">
+              {showAvatarImage ? (
+                <img
+                  className="post-avatar-image"
+                  src={post.avatarImage}
+                  alt=""
+                  onError={() => setAvatarImageFailed(true)}
+                />
+              ) : post.initials}
+            </div>
+          </a>
           <div className="author-details">
-            <strong>{post.author}</strong>
-            <span>@{post.username} <i>·</i> {post.date}</span>
+            <a
+              href={post.username ? `/users/${encodeURIComponent(post.username)}` : undefined}
+              onClick={(event) => {
+                if (!post.username) return
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                onNavigateProfile(post.username)
+              }}
+            >
+              <strong>{post.author}</strong>
+            </a>
+            <span>@{post.username || 'community'} <i>·</i> {post.date}</span>
           </div>
         </div>
         <a
@@ -462,7 +518,7 @@ function getPostSlugFromPath() {
   }
 }
 
-function PostDetail({ slug, onBack }) {
+function PostDetail({ slug, onBack, onNavigateProfile }) {
   const [post, setPost] = useState(null)
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
@@ -582,9 +638,36 @@ function PostDetail({ slug, onBack }) {
       <header className="post-detail-header">
         <h1>{title}</h1>
         <div className="post-detail-byline">
-          <div className="avatar avatar-sky" aria-hidden="true">{initials}</div>
+          <a
+            className="post-author-profile-link"
+            href={author.username ? `/users/${encodeURIComponent(author.username)}` : undefined}
+            aria-label={author.username ? `View ${authorName}'s profile` : undefined}
+            onClick={(event) => {
+              if (!author.username) return
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              onNavigateProfile(author.username)
+            }}
+          >
+            <div className="avatar avatar-sky" aria-hidden="true">
+              {typeof author.profileImage === 'string' && author.profileImage ? (
+                <img className="post-avatar-image" src={author.profileImage} alt="" />
+              ) : initials}
+            </div>
+          </a>
           <div>
-            <strong>{authorName}</strong>
+            {author.username ? (
+              <a
+                href={`/users/${encodeURIComponent(author.username)}`}
+                onClick={(event) => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                  event.preventDefault()
+                  onNavigateProfile(author.username)
+                }}
+              >
+                <strong>{authorName}</strong>
+              </a>
+            ) : <strong>{authorName}</strong>}
             <span>{date}</span>
           </div>
         </div>
@@ -681,7 +764,11 @@ function RightSidebar() {
 
 function App() {
   const [currentSlug, setCurrentSlug] = useState(getPostSlugFromPath)
+  const [currentProfileUsername, setCurrentProfileUsername] = useState(getProfileUsernameFromPath)
   const [pathname, setPathname] = useState(window.location.pathname)
+  const [currentUser, setCurrentUser] = useState(null)
+  const [currentUserError, setCurrentUserError] = useState('')
+  const [currentDate, setCurrentDate] = useState(() => new Date())
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     try {
       return Boolean(window.localStorage.getItem('hashnode-token'))
@@ -708,6 +795,16 @@ function App() {
   const authPage = pathname.match(/^\/(login|register)\/?$/)?.[1] || ''
 
   useEffect(() => {
+    const now = new Date()
+    const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    const timer = window.setTimeout(
+      () => setCurrentDate(new Date()),
+      nextDay.getTime() - now.getTime(),
+    )
+    return () => window.clearTimeout(timer)
+  }, [currentDate])
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme
     try {
       window.localStorage.setItem('hashnode-theme', theme)
@@ -720,6 +817,7 @@ function App() {
     const syncRoute = () => {
       setPathname(window.location.pathname)
       setCurrentSlug(getPostSlugFromPath())
+      setCurrentProfileUsername(getProfileUsernameFromPath())
     }
     window.addEventListener('popstate', syncRoute)
     return () => window.removeEventListener('popstate', syncRoute)
@@ -729,6 +827,16 @@ function App() {
     window.history.pushState({}, '', `/posts/${encodeURIComponent(slug)}`)
     setPathname(window.location.pathname)
     setCurrentSlug(slug)
+    setCurrentProfileUsername('')
+    window.scrollTo(0, 0)
+  }
+
+  const navigateToProfile = (username) => {
+    if (!username) return
+    window.history.pushState({}, '', `/users/${encodeURIComponent(username)}`)
+    setPathname(window.location.pathname)
+    setCurrentSlug('')
+    setCurrentProfileUsername(username)
     window.scrollTo(0, 0)
   }
 
@@ -736,6 +844,7 @@ function App() {
     window.history.pushState({}, '', '/')
     setPathname('/')
     setCurrentSlug('')
+    setCurrentProfileUsername('')
     window.scrollTo(0, 0)
   }
 
@@ -747,6 +856,8 @@ function App() {
   const handleLogout = () => {
     window.localStorage.removeItem('hashnode-token')
     setIsAuthenticated(false)
+    setCurrentUser(null)
+    setCurrentUserError('')
     window.history.pushState({}, '', '/login')
     setPathname('/login')
     setCurrentSlug('')
@@ -754,7 +865,46 @@ function App() {
   }
 
   useEffect(() => {
-    if (currentSlug || authPage) return undefined
+    if (!isAuthenticated) {
+      return undefined
+    }
+
+    const controller = new AbortController()
+    const loadCurrentUser = async () => {
+      try {
+        const token = window.localStorage.getItem('hashnode-token')
+        if (!token) {
+          setIsAuthenticated(false)
+          return
+        }
+        const response = await fetch('/api/users/me', {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        })
+        const result = await response.json()
+        if (!response.ok || !result?.success || !result.user) {
+          throw new Error(result?.message || `Could not load your account (HTTP ${response.status}).`)
+        }
+        setCurrentUser(result.user)
+        setCurrentUserError('')
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          setCurrentUser(null)
+          setCurrentUserError(error instanceof Error ? error.message : 'Could not load your account.')
+          if (error.message.includes('token') || error.message.includes('Authentication')) {
+            window.localStorage.removeItem('hashnode-token')
+            setIsAuthenticated(false)
+          }
+        }
+      }
+    }
+
+    loadCurrentUser()
+    return () => controller.abort()
+  }, [isAuthenticated])
+
+  useEffect(() => {
+    if (currentSlug || currentProfileUsername || authPage) return undefined
 
     const controller = new AbortController()
 
@@ -775,7 +925,7 @@ function App() {
           throw new Error('The server returned an invalid stories response.')
         }
 
-        setPosts(result.posts.map(mapApiPost))
+        setPosts(result.posts.filter(isPublishedApiPost).map(mapApiPost))
         setFeedStatus('success')
       } catch (error) {
         if (error.name === 'AbortError') return
@@ -786,7 +936,7 @@ function App() {
 
     loadPosts()
     return () => controller.abort()
-  }, [authPage, currentSlug, retryCount])
+  }, [authPage, currentProfileUsername, currentSlug, retryCount])
 
   const visiblePosts = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -830,18 +980,36 @@ function App() {
         theme={theme}
         onToggleTheme={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
         isAuthenticated={isAuthenticated}
+        currentUser={currentUser}
         onLogout={handleLogout}
+        onNavigateProfile={navigateToProfile}
       />
       <div className="page-layout">
         <Sidebar activeItem={activeItem} onNavigate={setActiveItem} />
         <main className="feed-column" id="feed">
           {currentSlug ? (
-            <PostDetail slug={currentSlug} onBack={returnToFeed} />
+            <PostDetail slug={currentSlug} onBack={returnToFeed} onNavigateProfile={navigateToProfile} />
+          ) : currentProfileUsername ? (
+            <ProfilePage
+              key={currentProfileUsername}
+              username={currentProfileUsername}
+              currentUser={currentUser}
+              currentUserError={currentUserError}
+              isAuthenticated={isAuthenticated}
+              onOpenPost={openPost}
+              onNavigateProfile={navigateToProfile}
+            />
           ) : (
             <>
           <div className="feed-heading">
             <div>
-              <p className="eyebrow">MONDAY, MAY 19</p>
+              <p className="eyebrow">
+                {currentDate.toLocaleDateString(undefined, {
+                  weekday: 'long',
+                  month: 'long',
+                  day: 'numeric',
+                }).toUpperCase()}
+              </p>
               <h1>Your feed<span className="heading-period">.</span></h1>
               <p className="feed-subtitle">Ideas and insights from developers you follow.</p>
             </div>
@@ -896,6 +1064,7 @@ function App() {
                   onLike={(id) => togglePostState(id, setLikedPosts)}
                   onBookmark={(id) => togglePostState(id, setBookmarkedPosts)}
                   onOpenPost={openPost}
+                  onNavigateProfile={navigateToProfile}
                 />
               ))}
             </div>

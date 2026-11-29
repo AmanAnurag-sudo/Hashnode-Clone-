@@ -59,7 +59,7 @@ postSchema.pre('init', function (document) {
 postSchema.statics.publishedFilter = function () {
   return {
     $or: [
-      { status: 'published' },
+      { status: 'published', isPublished: { $ne: false } },
       { status: { $exists: false }, isPublished: true }
     ]
   };
