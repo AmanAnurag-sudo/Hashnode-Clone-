@@ -743,7 +743,7 @@ function RightSidebar() {
                   aria-label={`${isFollowed ? 'Unfollow' : 'Follow'} ${developer.name}`}
                   onClick={() => toggleFollow(developer.handle)}
                 >
-                  {isFollowed ? 'Following' : 'Follow'}
+                  {isFollowed ? 'Unfollow' : 'Follow'}
                 </button>
               </div>
             )
