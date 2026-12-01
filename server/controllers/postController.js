@@ -192,7 +192,9 @@ const createPost = async (req, res) => {
 
 const getPosts = async (req, res) => {
   try {
-    const posts = await Post.find(Post.publishedFilter()).sort({ createdAt: -1 });
+    const posts = await Post.find(Post.publishedFilter())
+      .populate('author', 'name username profileImage')
+      .sort({ createdAt: -1 });
 
     return res.status(200).json({
       success: true,
@@ -245,7 +247,7 @@ const getPostBySlug = async (req, res) => {
     const post = await Post.findOne({
       slug: req.params.slug,
       ...Post.publishedFilter()
-    });
+    }).populate('author', 'name username profileImage');
 
     if (!post) {
       return res.status(404).json({
