@@ -1988,6 +1988,35 @@
   outline: 3px solid rgba(37, 99, 235, 0.12);
 }
 
+.auth-password-field {
+  position: relative;
+}
+
+.auth-form input.auth-password-input {
+  padding-right: 60px;
+}
+
+.auth-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  padding: 4px 2px;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.auth-password-toggle:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
 .auth-submit {
   min-height: 43px;
   margin-top: 3px;

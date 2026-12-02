@@ -217,6 +217,7 @@ function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, curr
 function AuthPage({ page, theme, onToggleTheme, onLoginSuccess }) {
   const isRegister = page === 'register'
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   const [notice, setNotice] = useState(null)
 
   const handleSubmit = async (event) => {
@@ -330,14 +331,28 @@ function AuthPage({ page, theme, onToggleTheme, onLoginSuccess }) {
             </label>
             <label>
               Password
-              <input
-                type="password"
-                name="password"
-                placeholder="At least 8 characters"
-                autoComplete={isRegister ? 'new-password' : 'current-password'}
-                minLength={8}
-                required
-              />
+              <div className="auth-password-field">
+                <input
+                  className="auth-password-input"
+                  type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  placeholder="At least 8 characters"
+                  autoComplete={isRegister ? 'new-password' : 'current-password'}
+                  minLength={8}
+                  required
+                />
+                {!isRegister && (
+                  <button
+                    className="auth-password-toggle"
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((visible) => !visible)}
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                )}
+              </div>
             </label>
             <button className="auth-submit" type="submit" disabled={isSubmitting}>
               {isRegister ? 'Create account' : 'Sign in'}
