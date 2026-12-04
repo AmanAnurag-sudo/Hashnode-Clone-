@@ -192,9 +192,9 @@ function ProfilePage({ username, currentUser, currentUserError, isAuthenticated,
 
       const nextFollowing = !isFollowing
       setIsFollowing(nextFollowing)
-      const changed = nextFollowing
-        ? response.status === 201
-        : result.message === 'User unfollowed successfully'
+      const changed = result.message === (
+        nextFollowing ? 'User followed successfully' : 'User unfollowed successfully'
+      )
       if (changed) {
         setProfile((current) => current && ({
           ...current,
@@ -310,12 +310,13 @@ function ProfilePage({ username, currentUser, currentUserError, isAuthenticated,
                 type="button"
                 onClick={toggleFollow}
                 disabled={isUpdatingFollow || followStateStatus !== 'ready'}
+                aria-pressed={isFollowing}
               >
                 {isUpdatingFollow
                   ? 'Updating…'
                   : followStateStatus !== 'ready'
                     ? 'Checking…'
-                    : isFollowing ? 'Following' : 'Follow'}
+                    : isFollowing ? 'Unfollow' : 'Follow'}
               </button>
             )
           ) : (
