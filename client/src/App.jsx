@@ -92,6 +92,7 @@ const iconPaths = {
   home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
   menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
   search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>,
+  tag: <><path d="m20.6 13.4-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1" /></>,
   users: <><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20" /><circle cx="10" cy="8" r="3.5" /><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M16 4.65a3.5 3.5 0 0 1 0 6.7" /></>,
   write: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></>,
 }
@@ -118,6 +119,7 @@ function Icon({ name, size = 18, ...props }) {
 const navigation = [
   { label: 'Home', icon: 'home' },
   { label: 'Explore', icon: 'compass' },
+  { label: 'Tags', icon: 'tag' },
   { label: 'Following', icon: 'users' },
 ]
 
@@ -1228,16 +1230,16 @@ function WritePage({ postId, isEditor, onNavigate }) {
   )
 }
 
-function RightSidebar({ tags, status, error, onTagClick }) {
+function RightSidebar({ tags, status, error, onTagClick, onViewAllTags }) {
   const visibleTags = tags.filter((tag) => tag.publishedPostCount > 0).slice(0, 10)
   return (
     <aside className="right-sidebar" id="explore" aria-label="Discover topics">
       <section className="rail-section">
         <div className="rail-heading">
           <h2>Explore topics</h2>
-          <a href="/explore" onClick={(event) => {
+          <a href="/tags" onClick={(event) => {
             event.preventDefault()
-            onTagClick('')
+            onViewAllTags()
           }}>See all</a>
         </div>
         <div className="topic-list">
@@ -1263,6 +1265,62 @@ function RightSidebar({ tags, status, error, onTagClick }) {
   )
 }
 
+function TagsPage({ tags, status, error, onRetry, onTagClick }) {
+  return (
+    <section className="tags-page">
+      <div className="feed-heading">
+        <div>
+          <p className="eyebrow">Explore the community</p>
+          <h1>All tags<span className="heading-period">.</span></h1>
+          <p className="feed-subtitle">Browse topics and find published stories to read.</p>
+        </div>
+      </div>
+      {status === 'loading' && (
+        <div className="empty-state feed-status" role="status">
+          <span className="feed-spinner" aria-hidden="true" />
+          <h2>Loading tags</h2>
+          <p>Fetching topics from the community.</p>
+        </div>
+      )}
+      {status === 'error' && (
+        <div className="empty-state feed-status" role="alert">
+          <div className="empty-state-icon"><Icon name="tag" size={22} /></div>
+          <h2>Tags couldn’t be loaded</h2>
+          <p>{error}</p>
+          <button type="button" onClick={onRetry}>Try again</button>
+        </div>
+      )}
+      {status === 'success' && tags.length === 0 && (
+        <div className="empty-state feed-status">
+          <div className="empty-state-icon"><Icon name="tag" size={22} /></div>
+          <h2>No tags yet</h2>
+          <p>Topics will appear here when stories are published with tags.</p>
+        </div>
+      )}
+      {status === 'success' && tags.length > 0 && (
+        <div className="tag-directory-grid">
+          {tags.map((tag) => (
+            <a
+              className="tag-directory-card"
+              href={`/explore?tag=${encodeURIComponent(tag.slug)}`}
+              key={tag.slug}
+              onClick={(event) => {
+                event.preventDefault()
+                onTagClick(tag.slug)
+              }}
+            >
+              <span className="tag-directory-name">#{tag.name}</span>
+              <span className="tag-directory-count">
+                {tag.publishedPostCount} published {tag.publishedPostCount === 1 ? 'post' : 'posts'}
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 function App() {
   const [currentSlug, setCurrentSlug] = useState(getPostSlugFromPath)
   const [currentProfileUsername, setCurrentProfileUsername] = useState(getProfileUsernameFromPath)
@@ -1284,13 +1342,18 @@ function App() {
       return 'light'
     }
   })
-  const [activeItem, setActiveItem] = useState(() => window.location.pathname === '/explore' ? 'Explore' : 'Home')
+  const [activeItem, setActiveItem] = useState(() =>
+    /^\/tags\/?$/.test(window.location.pathname)
+      ? 'Tags'
+      : window.location.pathname === '/explore' ? 'Explore' : 'Home'
+  )
   const [activeTab, setActiveTab] = useState(() => window.location.pathname === '/explore' ? 'Latest' : 'Featured')
   const [search, setSearch] = useState('')
   const [selectedTag, setSelectedTag] = useState(() => new URLSearchParams(window.location.search).get('tag') || '')
   const [availableTags, setAvailableTags] = useState([])
   const [tagsStatus, setTagsStatus] = useState('loading')
   const [tagsError, setTagsError] = useState('')
+  const [tagsRetryCount, setTagsRetryCount] = useState(0)
   const [followingUsernames, setFollowingUsernames] = useState([])
   const [followingError, setFollowingError] = useState('')
   const [followingRevision, setFollowingRevision] = useState(0)
@@ -1306,6 +1369,7 @@ function App() {
   const writePostId = getWritePostIdFromPath()
   const isWriteRoute = /^\/write(?:\/|$)/.test(pathname)
   const isWriteEditor = pathname === '/write/new' || Boolean(writePostId)
+  const isTagsPage = /^\/tags\/?$/.test(pathname)
 
   useEffect(() => {
     const now = new Date()
@@ -1348,7 +1412,7 @@ function App() {
 
     loadTags()
     return () => controller.abort()
-  }, [])
+  }, [tagsRetryCount])
 
   useEffect(() => {
     const syncRoute = () => {
@@ -1361,6 +1425,8 @@ function App() {
       if (currentPath === '/explore') {
         setActiveItem('Explore')
         setActiveTab('Latest')
+      } else if (/^\/tags\/?$/.test(currentPath)) {
+        setActiveItem('Tags')
       } else if (currentPath === '/') {
         setActiveItem('Home')
         setActiveTab('Featured')
@@ -1380,6 +1446,8 @@ function App() {
     if (window.location.pathname === '/explore') {
       setActiveItem('Explore')
       setActiveTab('Latest')
+    } else if (/^\/tags\/?$/.test(window.location.pathname)) {
+      setActiveItem('Tags')
     } else if (window.location.pathname === '/') {
       setActiveItem('Home')
       setActiveTab('Featured')
@@ -1566,7 +1634,7 @@ function App() {
   }, [currentUser, followingRevision, isAuthenticated])
 
   useEffect(() => {
-    if (currentSlug || currentProfileUsername || authPage || isWriteRoute) return undefined
+    if (currentSlug || currentProfileUsername || authPage || isWriteRoute || isTagsPage) return undefined
     if (selectedTag && tagsStatus === 'loading') return undefined
 
     const controller = new AbortController()
@@ -1613,7 +1681,7 @@ function App() {
       window.clearTimeout(debounce)
       controller.abort()
     }
-  }, [authPage, availableTags, currentProfileUsername, currentSlug, isWriteRoute, retryCount, search, selectedTag, tagsStatus])
+  }, [authPage, availableTags, currentProfileUsername, currentSlug, isTagsPage, isWriteRoute, retryCount, search, selectedTag, tagsStatus])
 
   const visiblePosts = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -1677,6 +1745,15 @@ function App() {
     }
   }
 
+  const selectedTagDetails = availableTags.find((tag) =>
+    tag.slug === selectedTag ||
+    tag.name.toLowerCase() === selectedTag.toLowerCase()
+  )
+  const selectedTagName = selectedTagDetails?.name || selectedTag
+  const selectedTagCount = Number.isFinite(selectedTagDetails?.publishedPostCount)
+    ? selectedTagDetails.publishedPostCount
+    : feedStatus === 'success' ? posts.length : null
+
   if (authPage || (isWriteRoute && !isAuthenticated)) {
     return (
       <div className="app-shell auth-shell">
@@ -1710,6 +1787,7 @@ function App() {
           onNavigate={(item) => {
             if (item === 'Home') navigateTo('/')
             if (item === 'Explore') navigateTo('/explore')
+            if (item === 'Tags') navigateTo('/tags')
             if (item === 'Following') {
               navigateTo('/')
               setActiveTab('Following')
@@ -1745,23 +1823,56 @@ function App() {
               isEditor={isWriteEditor}
               onNavigate={navigateTo}
             />
+          ) : isTagsPage ? (
+            <TagsPage
+              tags={availableTags}
+              status={tagsStatus}
+              error={tagsError}
+              onRetry={() => {
+                setTagsStatus('loading')
+                setTagsError('')
+                setTagsRetryCount((revision) => revision + 1)
+              }}
+              onTagClick={selectTag}
+            />
           ) : (
             <>
           <div className="feed-heading">
             <div>
-              <p className="eyebrow">
-                {currentDate.toLocaleDateString(undefined, {
-                  weekday: 'long',
-                  month: 'long',
-                  day: 'numeric',
-                }).toUpperCase()}
-              </p>
-              <h1>{pathname === '/explore' ? 'Explore stories' : 'Your feed'}<span className="heading-period">.</span></h1>
-              <p className="feed-subtitle">{pathname === '/explore' ? 'Discover published stories from the community.' : 'Ideas and insights from developers you follow.'}</p>
+              {selectedTag ? (
+                <>
+                  <p className="eyebrow">Tag details</p>
+                  <h1>#{selectedTagName}<span className="heading-period">.</span></h1>
+                  <p className="feed-subtitle">
+                    {selectedTagCount === null
+                      ? 'Loading published post count…'
+                      : `${selectedTagCount} published ${selectedTagCount === 1 ? 'post' : 'posts'}`}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="eyebrow">
+                    {currentDate.toLocaleDateString(undefined, {
+                      weekday: 'long',
+                      month: 'long',
+                      day: 'numeric',
+                    }).toUpperCase()}
+                  </p>
+                  <h1>{pathname === '/explore' ? 'Explore stories' : 'Your feed'}<span className="heading-period">.</span></h1>
+                  <p className="feed-subtitle">{pathname === '/explore' ? 'Discover published stories from the community.' : 'Ideas and insights from developers you follow.'}</p>
+                </>
+              )}
             </div>
-            <button className="filter-button" type="button" aria-label="Feed options">
-              <Icon name="menu" size={17} />
-            </button>
+            {selectedTag ? (
+              <a className="tag-back-link" href="/tags" onClick={(event) => {
+                event.preventDefault()
+                navigateTo('/tags')
+              }}>← Back to Tags</a>
+            ) : (
+              <button className="filter-button" type="button" aria-label="Feed options">
+                <Icon name="menu" size={17} />
+              </button>
+            )}
           </div>
           <div className="feed-tabs" role="tablist" aria-label="Feed type">
             {['Featured', 'Following', 'Latest'].map((tab) => (
@@ -1848,6 +1959,7 @@ function App() {
           status={tagsStatus}
           error={tagsError}
           onTagClick={selectTag}
+          onViewAllTags={() => navigateTo('/tags')}
         />
       </div>
       <nav className="mobile-nav" aria-label="Mobile navigation">
@@ -1860,6 +1972,7 @@ function App() {
             onClick={() => {
               if (item.label === 'Home') navigateTo('/')
               if (item.label === 'Explore') navigateTo('/explore')
+              if (item.label === 'Tags') navigateTo('/tags')
               if (item.label === 'Following') {
                 navigateTo('/')
                 setActiveTab('Following')
