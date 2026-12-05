@@ -337,6 +337,52 @@
   line-height: 1.55;
 }
 
+.tag-directory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.tag-directory-card {
+  display: flex;
+  min-width: 0;
+  min-height: 84px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 15px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  text-decoration: none;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+
+.tag-directory-card:hover {
+  transform: translateY(-2px);
+  border-color: #93c5fd;
+  background: #f8fbff;
+}
+
+.tag-directory-card:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.tag-directory-name {
+  overflow: hidden;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-directory-count {
+  color: #64748b;
+  font-size: 11px;
+}
+
 .filter-button {
   display: grid;
   width: 37px;
@@ -1283,7 +1329,7 @@
     left: 0;
     display: grid;
     min-height: 62px;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     padding: 5px 10px max(5px, env(safe-area-inset-bottom));
     border-top: 1px solid #e2e8f0;
     background: rgba(255, 255, 255, 0.97);
@@ -2434,6 +2480,24 @@
 [data-theme='dark'] .bookmark-action.is-active {
   background: #172b4d;
   color: #93c5fd;
+}
+
+[data-theme='dark'] .tag-directory-card {
+  border-color: #263449;
+  background: #111a2b;
+}
+
+[data-theme='dark'] .tag-directory-card:hover {
+  border-color: #3b82f6;
+  background: #172b4d;
+}
+
+[data-theme='dark'] .tag-directory-name {
+  color: #e2e8f0;
+}
+
+[data-theme='dark'] .tag-directory-count {
+  color: #94a3b8;
 }
 
 [data-theme='dark'] .sidebar-note {
