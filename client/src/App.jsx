@@ -91,9 +91,7 @@ const iconPaths = {
   heart: <path d="M20.8 8.8c0 4.4-8.8 10-8.8 10S3.2 13.2 3.2 8.8a4.3 4.3 0 0 1 8.8-1 4.3 4.3 0 0 1 8.8 1Z" />,
   home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
   menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
-  plus: <><path d="M12 5v14M5 12h14" /></>,
   search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>,
-  settings: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.1.9-1.1 1.9-1.4-.5a7.7 7.7 0 0 1-1.6.9l-.2 1.5h-2.2l-.3-1.5a7.7 7.7 0 0 1-1.6-.9l-1.4.5-1.1-1.9 1.1-.9a7.5 7.5 0 0 1 0-1.8l-1.1-.9 1.1-1.9 1.4.5a7.7 7.7 0 0 1 1.6-.9l.3-1.5h2.2l.2 1.5a7.7 7.7 0 0 1 1.6.9l1.4-.5 1.1 1.9-1.1.9a7.5 7.5 0 0 1-.1 1.7Z" /></>,
   users: <><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20" /><circle cx="10" cy="8" r="3.5" /><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M16 4.65a3.5 3.5 0 0 1 0 6.7" /></>,
   write: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></>,
 }
@@ -120,10 +118,7 @@ function Icon({ name, size = 18, ...props }) {
 const navigation = [
   { label: 'Home', icon: 'home' },
   { label: 'Explore', icon: 'compass' },
-  { label: 'Bookmarks', icon: 'bookmark' },
   { label: 'Following', icon: 'users' },
-  { label: 'Reading history', icon: 'clock' },
-  { label: 'Settings', icon: 'settings' },
 ]
 
 function Logo() {
@@ -152,7 +147,7 @@ function ThemeToggle({ theme, onToggle }) {
   )
 }
 
-function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, currentUser, onLogout, onNavigateProfile }) {
+function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, currentUser, onLogout, onNavigateProfile, onNavigate, pathname }) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
 
   return (
@@ -160,8 +155,14 @@ function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, curr
       <div className="topbar-inner">
         <Logo />
         <nav className="top-links" aria-label="Main navigation">
-          <a className="top-link active" href="#feed">Home</a>
-          <a className="top-link" href="#explore">Explore</a>
+          <a className={`top-link ${pathname === '/' ? 'active' : ''}`} href="/" onClick={(event) => {
+            event.preventDefault()
+            onNavigate('/')
+          }}>Home</a>
+          <a className={`top-link ${pathname === '/explore' ? 'active' : ''}`} href="/explore" onClick={(event) => {
+            event.preventDefault()
+            onNavigate('/explore')
+          }}>Explore</a>
         </nav>
         <label className={`search-box ${mobileSearchOpen ? 'search-open' : ''}`}>
           <Icon name="search" size={17} />
@@ -184,7 +185,14 @@ function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, curr
             <Icon name="search" />
           </button>
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-          <a className="write-button" href="#write">
+          <a
+            className="write-button"
+            href={isAuthenticated ? '/write' : '/login?next=%2Fwrite'}
+            onClick={(event) => {
+              event.preventDefault()
+              onNavigate(isAuthenticated ? '/write' : '/login?next=%2Fwrite')
+            }}
+          >
             <Icon name="write" size={16} />
             <span>Write</span>
           </a>
@@ -338,7 +346,7 @@ function AuthPage({ page, theme, onToggleTheme, onLoginSuccess }) {
                   name="password"
                   placeholder="At least 8 characters"
                   autoComplete={isRegister ? 'new-password' : 'current-password'}
-                  minLength={8}
+                  minLength={isRegister ? 8 : undefined}
                   required
                 />
                 {!isRegister && (
@@ -377,7 +385,7 @@ function AuthPage({ page, theme, onToggleTheme, onLoginSuccess }) {
   )
 }
 
-function Sidebar({ activeItem, onNavigate }) {
+function Sidebar({ activeItem, onNavigate, onWrite }) {
   return (
     <aside className="left-sidebar" aria-label="Your navigation">
       <p className="sidebar-label">MENU</p>
@@ -398,14 +406,17 @@ function Sidebar({ activeItem, onNavigate }) {
         <div className="sidebar-note-icon"><Icon name="write" size={17} /></div>
         <strong>Your ideas deserve an audience.</strong>
         <p>Share what you know with the developer community.</p>
-        <a href="#write">Start writing <span aria-hidden="true">→</span></a>
+        <a href="/write" onClick={(event) => {
+          event.preventDefault()
+          onWrite()
+        }}>Start writing <span aria-hidden="true">→</span></a>
       </div>
       <p className="sidebar-footer">© 2025 Hashnode&nbsp; · &nbsp;About&nbsp; · &nbsp;Help</p>
     </aside>
   )
 }
 
-function PostCard({ post, isLiked, isBookmarked, onLike, onBookmark, onOpenPost, onNavigateProfile }) {
+function PostCard({ post, isLiked, isBookmarked, isPending, onLike, onBookmark, onOpenPost, onNavigateProfile, onTagClick }) {
   const [avatarImageFailed, setAvatarImageFailed] = useState(false)
   const [coverImageFailed, setCoverImageFailed] = useState(false)
   const showAvatarImage = post.avatarImage && !avatarImageFailed
@@ -474,7 +485,12 @@ function PostCard({ post, isLiked, isBookmarked, onLike, onBookmark, onOpenPost,
         </a>
         <p className="post-description">{post.description}</p>
         <div className="post-tags">
-          {post.tags.map((tag) => <a href={`#tag-${tag}`} key={tag}>#{tag}</a>)}
+          {post.tags.map((tag) => (
+            <a href={`/explore?tag=${encodeURIComponent(tag)}`} key={tag} onClick={(event) => {
+              event.preventDefault()
+              onTagClick(tag)
+            }}>#{tag}</a>
+          ))}
         </div>
         <div className="post-footer">
           <span className="read-time"><Icon name="clock" size={15} /> {post.readTime} min read</span>
@@ -484,17 +500,19 @@ function PostCard({ post, isLiked, isBookmarked, onLike, onBookmark, onOpenPost,
               type="button"
               aria-label={`${isLiked ? 'Unlike' : 'Like'} ${post.title}`}
               aria-pressed={isLiked}
-              onClick={() => onLike(post.id)}
+              disabled={isPending}
+              onClick={() => onLike(post.id, isLiked)}
             >
               <Icon name="heart" size={17} />
-              <span>{post.likes + (isLiked ? 1 : 0)}</span>
+              <span>{post.likes}</span>
             </button>
             <button
               className={`post-action bookmark-action ${isBookmarked ? 'is-active' : ''}`}
               type="button"
               aria-label={`${isBookmarked ? 'Remove bookmark for' : 'Bookmark'} ${post.title}`}
               aria-pressed={isBookmarked}
-              onClick={() => onBookmark(post.id)}
+              disabled={isPending}
+              onClick={() => onBookmark(post.id, isBookmarked)}
             >
               <Icon name="bookmark" size={17} />
             </button>
@@ -533,7 +551,18 @@ function getPostSlugFromPath() {
   }
 }
 
-function PostDetail({ slug, onBack, onNavigateProfile }) {
+function getWritePostIdFromPath() {
+  const match = window.location.pathname.match(/^\/write\/([^/]+)\/?$/)
+  if (!match || match[1] === 'new') return ''
+
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return match[1]
+  }
+}
+
+function PostDetail({ slug, onBack, onNavigateProfile, isAuthenticated, currentUser }) {
   const [post, setPost] = useState(null)
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
@@ -695,84 +724,559 @@ function PostDetail({ slug, onBack, onNavigateProfile }) {
         )}
       </header>
       <div className="post-detail-content">{content}</div>
+      <CommentsSection
+        postId={post._id}
+        slug={post.slug || slug}
+        isAuthenticated={isAuthenticated}
+        currentUserId={currentUser?._id}
+      />
     </article>
   )
 }
 
-function RightSidebar() {
-  const [followed, setFollowed] = useState([])
-  const toggleFollow = (username) => {
-    setFollowed((current) => current.includes(username)
-      ? current.filter((name) => name !== username)
-      : [...current, username])
+async function getCommentResponse(response, fallbackMessage) {
+  let result
+
+  try {
+    result = await response.json()
+  } catch {
+    throw new Error(fallbackMessage)
   }
-  const developers = [
-    { name: 'Sophie Alpert', handle: 'sophiebits', initials: 'SA', color: 'avatar-lilac', specialty: 'React · Open source' },
-    { name: 'Theodore Brown', handle: 'teddev', initials: 'TB', color: 'avatar-sky', specialty: 'Node.js · APIs' },
-    { name: 'Mina Park', handle: 'minacodes', initials: 'MP', color: 'avatar-peach', specialty: 'Frontend · Design systems' },
-  ]
+
+  if (!response.ok || !result || result.success !== true) {
+    throw new Error(
+      typeof result?.message === 'string' && result.message
+        ? result.message
+        : `${fallbackMessage} (HTTP ${response.status}).`,
+    )
+  }
+
+  return result
+}
+
+function CommentItem({
+  comment,
+  currentUserId,
+  deletingCommentId,
+  isAuthenticated,
+  onReply,
+  onDelete,
+}) {
+  const [isReplying, setIsReplying] = useState(false)
+  const [replyContent, setReplyContent] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const author = comment.author && typeof comment.author === 'object'
+    ? comment.author
+    : null
+  const createdAt = new Date(comment.createdAt)
+  const date = Number.isNaN(createdAt.getTime())
+    ? 'Date unavailable'
+    : createdAt.toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    })
+
+  const handleReply = async (event) => {
+    event.preventDefault()
+    setIsSubmitting(true)
+    setError('')
+
+    try {
+      await onReply(comment._id, replyContent)
+      setReplyContent('')
+      setIsReplying(false)
+    } catch (replyError) {
+      setError(replyError instanceof Error ? replyError.message : 'Could not post your reply.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
 
   return (
-    <aside className="right-sidebar" id="explore" aria-label="Discover developers and topics">
+    <article className="comment-item">
+      <div className="comment-content">
+        <div className="comment-meta">
+          <strong>{author?.name || 'Community member'}</strong>
+          <time dateTime={comment.createdAt || undefined}>{date}</time>
+        </div>
+        <p>{comment.content}</p>
+        <div className="comment-actions">
+          {isAuthenticated && (
+            <button type="button" onClick={() => {
+              setIsReplying((replying) => !replying)
+              setError('')
+            }}>
+              {isReplying ? 'Cancel reply' : 'Reply'}
+            </button>
+          )}
+          {currentUserId && String(author?._id) === String(currentUserId) && (
+            <button
+              type="button"
+              className="comment-delete-button"
+              disabled={deletingCommentId === String(comment._id)}
+              onClick={() => onDelete(comment)}
+            >
+              {deletingCommentId === String(comment._id) ? 'Deleting…' : 'Delete'}
+            </button>
+          )}
+        </div>
+        {isReplying && (
+          <form className="comment-reply-form" onSubmit={handleReply}>
+            <label>
+              Write a reply
+              <textarea
+                value={replyContent}
+                onChange={(event) => setReplyContent(event.target.value)}
+                rows={3}
+                required
+              />
+            </label>
+            {error && <p className="comment-error" role="alert">{error}</p>}
+            <button type="submit" disabled={isSubmitting || !replyContent.trim()}>
+              {isSubmitting ? 'Replying…' : 'Post reply'}
+            </button>
+          </form>
+        )}
+      </div>
+      {comment.replies.length > 0 && (
+        <div className="comment-replies">
+          {comment.replies.map((reply) => (
+            <CommentItem
+              key={reply._id}
+              comment={reply}
+              currentUserId={currentUserId}
+              deletingCommentId={deletingCommentId}
+              isAuthenticated={isAuthenticated}
+              onReply={onReply}
+              onDelete={onDelete}
+            />
+          ))}
+        </div>
+      )}
+    </article>
+  )
+}
+
+function CommentsSection({ postId, slug, isAuthenticated, currentUserId }) {
+  const [comments, setComments] = useState([])
+  const [status, setStatus] = useState('loading')
+  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [commentContent, setCommentContent] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [deletingCommentId, setDeletingCommentId] = useState('')
+  const [revision, setRevision] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    const loadComments = async () => {
+      setStatus('loading')
+      setError('')
+
+      try {
+        const response = await fetch(
+          `/api/posts/${encodeURIComponent(postId)}/comments`,
+          { signal: controller.signal },
+        )
+        const result = await getCommentResponse(response, 'Could not load comments.')
+
+        if (!Array.isArray(result.comments)) {
+          throw new Error('The server returned an invalid comments response.')
+        }
+
+        setComments(result.comments)
+        setStatus('success')
+      } catch (loadError) {
+        if (loadError.name === 'AbortError') return
+        setError(loadError instanceof Error ? loadError.message : 'Could not load comments.')
+        setStatus('error')
+      }
+    }
+
+    loadComments()
+    return () => controller.abort()
+  }, [postId, revision])
+
+  const commentTree = useMemo(() => {
+    const commentsById = new Map(
+      comments.map((comment) => [String(comment._id), { ...comment, replies: [] }]),
+    )
+    const roots = []
+
+    comments.forEach((comment) => {
+      const currentComment = commentsById.get(String(comment._id))
+      const parentId = comment.parentComment && typeof comment.parentComment === 'object'
+        ? comment.parentComment._id
+        : comment.parentComment
+      const parent = parentId ? commentsById.get(String(parentId)) : null
+
+      if (parent) {
+        parent.replies.push(currentComment)
+      } else {
+        roots.push(currentComment)
+      }
+    })
+
+    return roots
+  }, [comments])
+
+  const submitComment = async (content, parentCommentId) => {
+    const token = window.localStorage.getItem('hashnode-token')
+    if (!token) throw new Error('Sign in again to join the discussion.')
+
+    const endpoint = parentCommentId
+      ? `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(parentCommentId)}/replies`
+      : `/api/posts/${encodeURIComponent(postId)}/comments`
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ content: content.trim() }),
+    })
+    const result = await getCommentResponse(response, 'Could not post your comment.')
+
+    if (!result.comment || typeof result.comment !== 'object') {
+      throw new Error('The server returned an invalid comment response.')
+    }
+
+    setRevision((value) => value + 1)
+  }
+
+  const handleCommentSubmit = async (event) => {
+    event.preventDefault()
+    setIsSubmitting(true)
+    setActionError('')
+
+    try {
+      await submitComment(commentContent, null)
+      setCommentContent('')
+    } catch (submitError) {
+      setActionError(submitError instanceof Error ? submitError.message : 'Could not post your comment.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const deleteComment = async (comment) => {
+    if (!window.confirm('Delete this comment? Its replies will remain in the discussion.')) return
+
+    setActionError('')
+    setDeletingCommentId(String(comment._id))
+    try {
+      const token = window.localStorage.getItem('hashnode-token')
+      if (!token) throw new Error('Sign in again to delete this comment.')
+
+      const response = await fetch(
+        `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(comment._id)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      )
+      await getCommentResponse(response, 'Could not delete this comment.')
+      setRevision((value) => value + 1)
+    } catch (deleteError) {
+      setActionError(deleteError instanceof Error ? deleteError.message : 'Could not delete this comment.')
+    } finally {
+      setDeletingCommentId('')
+    }
+  }
+
+  return (
+    <section className="comments-section" aria-labelledby="comments-title">
+      <h2 id="comments-title">Comments</h2>
+      {isAuthenticated ? (
+        <form className="comment-form" onSubmit={handleCommentSubmit}>
+          <label>
+            Add a comment
+            <textarea
+              value={commentContent}
+              onChange={(event) => setCommentContent(event.target.value)}
+              rows={4}
+              required
+            />
+          </label>
+          <button type="submit" disabled={isSubmitting || !commentContent.trim()}>
+            {isSubmitting ? 'Posting…' : 'Post comment'}
+          </button>
+        </form>
+      ) : (
+        <p className="comment-sign-in">
+          <a href={`/login?next=${encodeURIComponent(`/posts/${slug}`)}`}>
+            Sign in
+          </a>{' '}
+          to join the discussion.
+        </p>
+      )}
+      {actionError && <p className="comment-error" role="alert">{actionError}</p>}
+      {status === 'loading' ? (
+        <div className="comment-status" role="status">
+          <span className="feed-spinner" aria-hidden="true" />
+          <p>Loading comments…</p>
+        </div>
+      ) : status === 'error' ? (
+        <div className="comment-status" role="alert">
+          <p>{error}</p>
+          <button type="button" onClick={() => setRevision((value) => value + 1)}>
+            Try again
+          </button>
+        </div>
+      ) : commentTree.length === 0 ? (
+        <p className="comment-empty">No comments yet. Start the conversation.</p>
+      ) : (
+        <div className="comment-list">
+          {commentTree.map((comment) => (
+            <CommentItem
+              key={comment._id}
+              comment={comment}
+              currentUserId={currentUserId}
+              deletingCommentId={deletingCommentId}
+              isAuthenticated={isAuthenticated}
+              onReply={submitComment}
+              onDelete={deleteComment}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function WritePage({ postId, isEditor, onNavigate }) {
+  const [posts, setPosts] = useState([])
+  const [title, setTitle] = useState('')
+  const [content, setContent] = useState('')
+  const [coverImage, setCoverImage] = useState('')
+  const [tags, setTags] = useState('')
+  const [pageStatus, setPageStatus] = useState('loading')
+  const [saveStatus, setSaveStatus] = useState('')
+  const [error, setError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const loadPosts = async () => {
+      setPageStatus('loading')
+      setError('')
+      try {
+        const token = window.localStorage.getItem('hashnode-token')
+        if (!token) throw new Error('Sign in again to manage your stories.')
+
+        const response = await fetch('/api/posts/mine', {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        })
+        if (!response.ok) throw new Error(`Could not load your stories (HTTP ${response.status}).`)
+        const result = await response.json()
+        if (!result?.success || !Array.isArray(result.posts)) {
+          throw new Error(result?.message || 'The server returned an invalid stories response.')
+        }
+
+        setPosts(result.posts)
+        if (postId) {
+          const post = result.posts.find((item) => item._id === postId)
+          if (!post) throw new Error('This story could not be found in your account.')
+          setTitle(post.title || '')
+          setContent(post.content || '')
+          setCoverImage(post.coverImage || '')
+          setTags(Array.isArray(post.tags) ? post.tags.join(', ') : '')
+        }
+        setPageStatus('success')
+      } catch (loadError) {
+        if (loadError.name === 'AbortError') return
+        setError(loadError instanceof Error ? loadError.message : 'Could not load your stories.')
+        setPageStatus('error')
+      }
+    }
+
+    loadPosts()
+    return () => controller.abort()
+  }, [postId, retryCount])
+
+  const savePost = async (event) => {
+    event.preventDefault()
+    const status = event.nativeEvent.submitter?.value === 'published' ? 'published' : 'draft'
+    setSaveStatus(status)
+    setError('')
+    try {
+      const token = window.localStorage.getItem('hashnode-token')
+      if (!token) throw new Error('Sign in again to save your story.')
+      const payload = {
+        title: title.trim(),
+        content,
+        coverImage: coverImage.trim(),
+        tags: tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+        status,
+      }
+      const response = await fetch(postId ? `/api/posts/${encodeURIComponent(postId)}` : '/api/posts', {
+        method: postId ? 'PUT' : 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      })
+      if (!response.ok) {
+        const result = await response.json().catch(() => null)
+        throw new Error(result?.message || `Could not save your story (HTTP ${response.status}).`)
+      }
+      const result = await response.json()
+      if (!result?.success || !result.post) {
+        throw new Error(result?.message || 'The server returned an invalid saved story.')
+      }
+      onNavigate('/write')
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save your story.')
+    } finally {
+      setSaveStatus('')
+    }
+  }
+
+  const deletePost = async (post) => {
+    if (!window.confirm(`Delete “${post.title || 'Untitled story'}”? This cannot be undone.`)) return
+    setError('')
+    try {
+      const token = window.localStorage.getItem('hashnode-token')
+      if (!token) throw new Error('Sign in again to delete this story.')
+      const response = await fetch(`/api/posts/${encodeURIComponent(post._id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!response.ok) {
+        const result = await response.json().catch(() => null)
+        throw new Error(result?.message || `Could not delete this story (HTTP ${response.status}).`)
+      }
+      const result = await response.json()
+      if (!result?.success) {
+        throw new Error(result?.message || 'The server did not confirm the deletion.')
+      }
+      setPosts((current) => current.filter((item) => item._id !== post._id))
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : 'Could not delete this story.')
+    }
+  }
+
+  return (
+    <section className="write-page" aria-labelledby="write-title">
+      {isEditor ? (
+        <>
+          <a className="write-back-link" href="/write" onClick={(event) => {
+            event.preventDefault()
+            onNavigate('/write')
+          }}>← Your stories</a>
+          <h1 id="write-title">{postId ? 'Edit story' : 'Write a story'}</h1>
+          <p className="write-intro">{postId ? 'Update your draft or published story.' : 'Write a draft or publish a new story.'}</p>
+        </>
+      ) : (
+        <>
+          <h1 id="write-title">Your stories</h1>
+          <p className="write-intro">Create, edit, publish, and manage your stories.</p>
+          <button className="profile-primary-button write-new-button" type="button" onClick={() => onNavigate('/write/new')}>
+            Write a story
+          </button>
+        </>
+      )}
+      {error && pageStatus !== 'error' && <p className="write-error" role="alert">{error}</p>}
+      {pageStatus === 'loading' ? (
+        <div className="empty-state write-status" role="status"><span className="feed-spinner" aria-hidden="true" /><h2>Loading your stories</h2></div>
+      ) : pageStatus === 'error' ? (
+        <div className="empty-state write-status" role="alert">
+          <p>{error}</p>
+          <button type="button" onClick={() => setRetryCount((count) => count + 1)}>Try again</button>
+        </div>
+      ) : isEditor ? (
+        pageStatus === 'success' && (
+          <form className="write-form" onSubmit={savePost}>
+            <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required /></label>
+            <label>Content<textarea value={content} onChange={(event) => setContent(event.target.value)} rows={14} required /></label>
+            <label>Cover image URL<input type="url" value={coverImage} onChange={(event) => setCoverImage(event.target.value)} /></label>
+            <label>Tags <span>(comma separated)</span><input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="react, javascript" /></label>
+            <div className="write-form-actions">
+              <button className="profile-primary-button secondary" type="submit" value="draft" disabled={Boolean(saveStatus)}>{saveStatus === 'draft' ? 'Saving…' : 'Save draft'}</button>
+              <button className="profile-primary-button" type="submit" value="published" disabled={Boolean(saveStatus)}>{saveStatus === 'published' ? 'Publishing…' : 'Publish'}</button>
+            </div>
+          </form>
+        )
+      ) : pageStatus === 'success' && posts.length === 0 ? (
+        <div className="empty-state write-status"><h2>No stories yet</h2><p>Your drafts and published posts will appear here.</p></div>
+      ) : pageStatus === 'success' ? (
+        <div className="my-post-list">
+          {posts.map((post) => (
+            <article className="my-post-item" key={post._id}>
+              <div><h2>{post.title || 'Untitled story'}</h2><p>{post.status === 'published' ? 'Published' : 'Draft'}</p></div>
+              <div className="my-post-actions">
+                {post.status === 'published' && <a href={`/posts/${encodeURIComponent(post.slug)}`}>View</a>}
+                <button type="button" onClick={() => onNavigate(`/write/${encodeURIComponent(post._id)}`)}>Edit</button>
+                <button type="button" className="delete-post-button" onClick={() => deletePost(post)}>Delete</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function RightSidebar({ onTagClick }) {
+  const [tags, setTags] = useState([])
+  const [status, setStatus] = useState('loading')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/tags', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Could not load topics (HTTP ${response.status}).`)
+        const result = await response.json()
+        if (!result?.success || !Array.isArray(result.tags)) {
+          throw new Error(result?.message || 'The server returned an invalid topics response.')
+        }
+        setTags(result.tags.filter((tag) => tag.publishedPostCount > 0).slice(0, 10))
+        setStatus('success')
+      })
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          setError(error instanceof Error ? error.message : 'Could not load topics.')
+          setStatus('error')
+        }
+      })
+    return () => controller.abort()
+  }, [])
+
+  return (
+    <aside className="right-sidebar" id="explore" aria-label="Discover topics">
       <section className="rail-section">
         <div className="rail-heading">
-          <h2>Recommended topics</h2>
-          <a href="#topics">See all</a>
+          <h2>Explore topics</h2>
+          <a href="/explore" onClick={(event) => {
+            event.preventDefault()
+            onTagClick('')
+          }}>See all</a>
         </div>
         <div className="topic-list">
-          <a href="#topic-react"><span className="topic-dot dot-blue" />React</a>
-          <a href="#topic-javascript"><span className="topic-dot dot-yellow" />JavaScript</a>
-          <a href="#topic-webdev"><span className="topic-dot dot-purple" />Web Development</a>
-          <a href="#topic-node"><span className="topic-dot dot-green" />Node.js</a>
-        </div>
-      </section>
-      <section className="rail-section">
-        <div className="rail-heading">
-          <h2>Popular this week</h2>
-          <span className="trending-mark">↗</span>
-        </div>
-        <div className="popular-tags">
-          {['typescript', 'ai', 'nextjs', 'career', 'css', 'opensource'].map((tag) => (
-            <a href={`#tag-${tag}`} key={tag}>#{tag}</a>
+          {status === 'loading' ? <p className="topic-status">Loading topics…</p> : null}
+          {status === 'error' ? <p className="topic-status" role="alert">{error}</p> : null}
+          {status === 'success' && tags.length === 0 ? <p className="topic-status">No tagged stories yet.</p> : null}
+          {tags.map((tag, index) => (
+            <a
+              href={`/explore?tag=${encodeURIComponent(tag.name)}`}
+              key={tag.slug}
+              onClick={(event) => {
+                event.preventDefault()
+                onTagClick(tag.name)
+              }}
+            >
+              <span className={`topic-dot ${['dot-blue', 'dot-yellow', 'dot-purple', 'dot-green'][index % 4]}`} />
+              {tag.name}
+            </a>
           ))}
         </div>
       </section>
-      <section className="rail-section developers-section">
-        <div className="rail-heading">
-          <h2>People to follow</h2>
-          <a href="#people">See all</a>
-        </div>
-        <div className="developer-list">
-          {developers.map((developer) => {
-            const isFollowed = followed.includes(developer.handle)
-            return (
-              <div className="developer" key={developer.handle}>
-                <div className={`avatar ${developer.color}`} aria-hidden="true">{developer.initials}</div>
-                <div className="developer-info">
-                  <strong>{developer.name}</strong>
-                  <span>{developer.specialty}</span>
-                </div>
-                <button
-                  type="button"
-                  className={`follow-button ${isFollowed ? 'following' : ''}`}
-                  aria-label={`${isFollowed ? 'Unfollow' : 'Follow'} ${developer.name}`}
-                  onClick={() => toggleFollow(developer.handle)}
-                >
-                  {isFollowed ? 'Unfollow' : 'Follow'}
-                </button>
-              </div>
-            )
-          })}
-        </div>
-      </section>
-      <section className="newsletter-card">
-        <div className="newsletter-icon">✳</div>
-        <p className="newsletter-eyebrow">THE HASHNODE LETTER</p>
-        <h2>A little inspiration for your inbox.</h2>
-        <p>Fresh ideas and stories from the developer community, every week.</p>
-        <a href="#newsletter">Join the newsletter <span aria-hidden="true">→</span></a>
-      </section>
-      <p className="rail-legal">Guidelines&nbsp; · &nbsp;Terms&nbsp; · &nbsp;Privacy</p>
     </aside>
   )
 }
@@ -798,16 +1302,24 @@ function App() {
       return 'light'
     }
   })
-  const [activeItem, setActiveItem] = useState('Home')
-  const [activeTab, setActiveTab] = useState('Featured')
-  const [search, setSearch] = useState('')
+  const [activeItem, setActiveItem] = useState(() => window.location.pathname === '/explore' ? 'Explore' : 'Home')
+  const [activeTab, setActiveTab] = useState(() => window.location.pathname === '/explore' ? 'Latest' : 'Featured')
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('tag') || '')
+  const [followingUsernames, setFollowingUsernames] = useState([])
+  const [followingError, setFollowingError] = useState('')
+  const [followingRevision, setFollowingRevision] = useState(0)
   const [likedPosts, setLikedPosts] = useState([])
   const [bookmarkedPosts, setBookmarkedPosts] = useState([])
+  const [pendingInteractions, setPendingInteractions] = useState([])
+  const [interactionError, setInteractionError] = useState('')
   const [posts, setPosts] = useState([])
   const [feedStatus, setFeedStatus] = useState('loading')
   const [feedError, setFeedError] = useState('')
   const [retryCount, setRetryCount] = useState(0)
   const authPage = pathname.match(/^\/(login|register)\/?$/)?.[1] || ''
+  const writePostId = getWritePostIdFromPath()
+  const isWriteRoute = /^\/write(?:\/|$)/.test(pathname)
+  const isWriteEditor = pathname === '/write/new' || Boolean(writePostId)
 
   useEffect(() => {
     const now = new Date()
@@ -830,13 +1342,38 @@ function App() {
 
   useEffect(() => {
     const syncRoute = () => {
-      setPathname(window.location.pathname)
+      const currentPath = window.location.pathname
+      setPathname(currentPath)
       setCurrentSlug(getPostSlugFromPath())
       setCurrentProfileUsername(getProfileUsernameFromPath())
+      setSearch(new URLSearchParams(window.location.search).get('tag') || '')
+      if (currentPath === '/explore') {
+        setActiveItem('Explore')
+        setActiveTab('Latest')
+      } else if (currentPath === '/') {
+        setActiveItem('Home')
+        setActiveTab('Featured')
+      }
     }
     window.addEventListener('popstate', syncRoute)
     return () => window.removeEventListener('popstate', syncRoute)
   }, [])
+
+  const navigateTo = (path) => {
+    window.history.pushState({}, '', path)
+    setPathname(window.location.pathname)
+    setCurrentSlug(getPostSlugFromPath())
+    setCurrentProfileUsername(getProfileUsernameFromPath())
+    setSearch(new URLSearchParams(window.location.search).get('tag') || '')
+    if (window.location.pathname === '/explore') {
+      setActiveItem('Explore')
+      setActiveTab('Latest')
+    } else if (window.location.pathname === '/') {
+      setActiveItem('Home')
+      setActiveTab('Featured')
+    }
+    window.scrollTo(0, 0)
+  }
 
   const openPost = (slug) => {
     window.history.pushState({}, '', `/posts/${encodeURIComponent(slug)}`)
@@ -856,16 +1393,13 @@ function App() {
   }
 
   const returnToFeed = () => {
-    window.history.pushState({}, '', '/')
-    setPathname('/')
-    setCurrentSlug('')
-    setCurrentProfileUsername('')
-    window.scrollTo(0, 0)
+    navigateTo('/')
   }
 
   const handleLoginSuccess = () => {
     setIsAuthenticated(true)
-    returnToFeed()
+    const requestedPath = new URLSearchParams(window.location.search).get('next')
+    navigateTo(requestedPath && requestedPath.startsWith('/') ? requestedPath : isWriteRoute ? '/write' : '/')
   }
 
   const handleLogout = () => {
@@ -873,6 +1407,12 @@ function App() {
     setIsAuthenticated(false)
     setCurrentUser(null)
     setCurrentUserError('')
+    setFollowingUsernames([])
+    setFollowingError('')
+    setLikedPosts([])
+    setBookmarkedPosts([])
+    setPendingInteractions([])
+    setInteractionError('')
     window.history.pushState({}, '', '/login')
     setPathname('/login')
     setCurrentSlug('')
@@ -896,9 +1436,13 @@ function App() {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         })
-        const result = await response.json()
-        if (!response.ok || !result?.success || !result.user) {
+        if (!response.ok) {
+          const result = await response.json().catch(() => null)
           throw new Error(result?.message || `Could not load your account (HTTP ${response.status}).`)
+        }
+        const result = await response.json()
+        if (!result?.success || !result.user) {
+          throw new Error(result?.message || 'The server returned an invalid account response.')
         }
         setCurrentUser(result.user)
         setCurrentUserError('')
@@ -909,6 +1453,9 @@ function App() {
           if (error.message.includes('token') || error.message.includes('Authentication')) {
             window.localStorage.removeItem('hashnode-token')
             setIsAuthenticated(false)
+            setFollowingUsernames([])
+            setLikedPosts([])
+            setBookmarkedPosts([])
           }
         }
       }
@@ -919,7 +1466,81 @@ function App() {
   }, [isAuthenticated])
 
   useEffect(() => {
-    if (currentSlug || currentProfileUsername || authPage) return undefined
+    if (!isAuthenticated || !currentUser) return undefined
+
+    const controller = new AbortController()
+    const loadInteractions = async () => {
+      try {
+        const token = window.localStorage.getItem('hashnode-token')
+        if (!token) throw new Error('Your sign-in has expired.')
+        const response = await fetch('/api/posts/mine/interactions', {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        })
+        if (!response.ok) {
+          const result = await response.json().catch(() => null)
+          throw new Error(result?.message || `Could not load your saved actions (HTTP ${response.status}).`)
+        }
+        const result = await response.json()
+        if (
+          !result?.success ||
+          !Array.isArray(result.likedPostIds) ||
+          !Array.isArray(result.bookmarkedPostIds)
+        ) {
+          throw new Error('The server returned an invalid saved actions response.')
+        }
+        setLikedPosts(result.likedPostIds)
+        setBookmarkedPosts(result.bookmarkedPostIds)
+        setInteractionError('')
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          setInteractionError(error instanceof Error ? error.message : 'Could not load your saved actions.')
+        }
+      }
+    }
+
+    loadInteractions()
+    return () => controller.abort()
+  }, [currentUser, isAuthenticated])
+
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser?.username) {
+      return undefined
+    }
+
+    const controller = new AbortController()
+    const loadFollowing = async () => {
+      try {
+        const token = window.localStorage.getItem('hashnode-token')
+        if (!token) throw new Error('Your sign-in has expired.')
+        const response = await fetch(`/api/users/${encodeURIComponent(currentUser.username)}/following`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        })
+        if (!response.ok) {
+          const result = await response.json().catch(() => null)
+          throw new Error(result?.message || `Could not load your following list (HTTP ${response.status}).`)
+        }
+        const result = await response.json()
+        if (!result?.success || !Array.isArray(result.following)) {
+          throw new Error(result?.message || 'The server returned an invalid following list.')
+        }
+        setFollowingUsernames(result.following.map((user) => user.username).filter(Boolean))
+        setFollowingError('')
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          setFollowingUsernames([])
+          setFollowingError(error instanceof Error ? error.message : 'Could not load your following list.')
+        }
+      }
+    }
+
+    loadFollowing()
+    return () => controller.abort()
+  }, [currentUser, followingRevision, isAuthenticated])
+
+  useEffect(() => {
+    if (currentSlug || currentProfileUsername || authPage || isWriteRoute) return undefined
 
     const controller = new AbortController()
 
@@ -951,7 +1572,7 @@ function App() {
 
     loadPosts()
     return () => controller.abort()
-  }, [authPage, currentProfileUsername, currentSlug, retryCount])
+  }, [authPage, currentProfileUsername, currentSlug, isWriteRoute, retryCount])
 
   const visiblePosts = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -963,22 +1584,63 @@ function App() {
         post.description,
         ...post.tags,
       ].join(' ').toLowerCase().includes(query)
-      const matchesTab = activeTab !== 'Following' || post.following
+      const matchesTab = activeTab !== 'Following' || followingUsernames.includes(post.username)
       return matchesQuery && matchesTab
     })
-  }, [activeTab, posts, search])
+  }, [activeTab, followingUsernames, posts, search])
 
-  const togglePostState = (id, setter) => {
-    setter((current) => current.includes(id)
-      ? current.filter((postId) => postId !== id)
-      : [...current, id])
+  const updateInteraction = async (id, interaction, isActive) => {
+    if (!isAuthenticated) {
+      navigateTo(`/login?next=${encodeURIComponent(`${pathname}${window.location.search}`)}`)
+      return
+    }
+
+    const pendingKey = `${interaction}-${id}`
+    setPendingInteractions((current) => [...current, pendingKey])
+    setInteractionError('')
+    try {
+      const token = window.localStorage.getItem('hashnode-token')
+      if (!token) throw new Error('Your sign-in has expired.')
+      const response = await fetch(`/api/posts/${encodeURIComponent(id)}/${interaction}`, {
+        method: isActive ? 'DELETE' : 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!response.ok) {
+        const result = await response.json().catch(() => null)
+        throw new Error(result?.message || `Could not update this ${interaction} (HTTP ${response.status}).`)
+      }
+      const result = await response.json()
+      if (!result?.success || typeof result[interaction === 'like' ? 'liked' : 'bookmarked'] !== 'boolean') {
+        throw new Error('The server returned an invalid interaction response.')
+      }
+      if (interaction === 'like' && (!Number.isInteger(result.count) || result.count < 0)) {
+        throw new Error('The server returned an invalid like count.')
+      }
+
+      if (interaction === 'like') {
+        setLikedPosts((current) => result.liked
+          ? current.includes(id) ? current : [...current, id]
+          : current.filter((postId) => postId !== id))
+        setPosts((current) => current.map((post) => post.id === id
+          ? { ...post, likes: result.count }
+          : post))
+      } else {
+        setBookmarkedPosts((current) => result.bookmarked
+          ? current.includes(id) ? current : [...current, id]
+          : current.filter((postId) => postId !== id))
+      }
+    } catch (error) {
+      setInteractionError(error instanceof Error ? error.message : `Could not update this ${interaction}.`)
+    } finally {
+      setPendingInteractions((current) => current.filter((key) => key !== pendingKey))
+    }
   }
 
-  if (authPage) {
+  if (authPage || (isWriteRoute && !isAuthenticated)) {
     return (
       <div className="app-shell auth-shell">
         <AuthPage
-          page={authPage}
+          page={authPage || 'login'}
           theme={theme}
           onToggleTheme={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
           onLoginSuccess={handleLoginSuccess}
@@ -998,12 +1660,32 @@ function App() {
         currentUser={currentUser}
         onLogout={handleLogout}
         onNavigateProfile={navigateToProfile}
+        onNavigate={navigateTo}
+        pathname={pathname}
       />
       <div className="page-layout">
-        <Sidebar activeItem={activeItem} onNavigate={setActiveItem} />
+        <Sidebar
+          activeItem={activeItem}
+          onNavigate={(item) => {
+            if (item === 'Home') navigateTo('/')
+            if (item === 'Explore') navigateTo('/explore')
+            if (item === 'Following') {
+              navigateTo('/')
+              setActiveTab('Following')
+              setActiveItem('Following')
+            }
+          }}
+          onWrite={() => navigateTo(isAuthenticated ? '/write' : '/login?next=%2Fwrite')}
+        />
         <main className="feed-column" id="feed">
           {currentSlug ? (
-            <PostDetail slug={currentSlug} onBack={returnToFeed} onNavigateProfile={navigateToProfile} />
+            <PostDetail
+              slug={currentSlug}
+              onBack={returnToFeed}
+              onNavigateProfile={navigateToProfile}
+              isAuthenticated={isAuthenticated}
+              currentUser={currentUser}
+            />
           ) : currentProfileUsername ? (
             <ProfilePage
               key={currentProfileUsername}
@@ -1013,6 +1695,14 @@ function App() {
               isAuthenticated={isAuthenticated}
               onOpenPost={openPost}
               onNavigateProfile={navigateToProfile}
+              onFollowChange={() => setFollowingRevision((revision) => revision + 1)}
+            />
+          ) : isWriteRoute ? (
+            <WritePage
+              key={pathname}
+              postId={writePostId}
+              isEditor={isWriteEditor}
+              onNavigate={navigateTo}
             />
           ) : (
             <>
@@ -1025,8 +1715,8 @@ function App() {
                   day: 'numeric',
                 }).toUpperCase()}
               </p>
-              <h1>Your feed<span className="heading-period">.</span></h1>
-              <p className="feed-subtitle">Ideas and insights from developers you follow.</p>
+              <h1>{pathname === '/explore' ? 'Explore stories' : 'Your feed'}<span className="heading-period">.</span></h1>
+              <p className="feed-subtitle">{pathname === '/explore' ? 'Discover published stories from the community.' : 'Ideas and insights from developers you follow.'}</p>
             </div>
             <button className="filter-button" type="button" aria-label="Feed options">
               <Icon name="menu" size={17} />
@@ -1047,6 +1737,7 @@ function App() {
               </button>
             ))}
           </div>
+          {interactionError && <p className="interaction-error" role="alert">{interactionError}</p>}
           {feedStatus === 'loading' ? (
             <div className="empty-state feed-status" role="status">
               <span className="feed-spinner" aria-hidden="true" />
@@ -1076,18 +1767,24 @@ function App() {
                   post={post}
                   isLiked={likedPosts.includes(post.id)}
                   isBookmarked={bookmarkedPosts.includes(post.id)}
-                  onLike={(id) => togglePostState(id, setLikedPosts)}
-                  onBookmark={(id) => togglePostState(id, setBookmarkedPosts)}
+                  isPending={pendingInteractions.includes(`like-${post.id}`) || pendingInteractions.includes(`bookmark-${post.id}`)}
+                  onLike={(id, isActive) => updateInteraction(id, 'like', isActive)}
+                  onBookmark={(id, isActive) => updateInteraction(id, 'bookmark', isActive)}
                   onOpenPost={openPost}
                   onNavigateProfile={navigateToProfile}
+                  onTagClick={(tag) => navigateTo(tag
+                    ? `/explore?tag=${encodeURIComponent(tag)}`
+                    : '/explore')}
                 />
               ))}
             </div>
           ) : activeTab === 'Following' ? (
             <div className="empty-state">
               <div className="empty-state-icon"><Icon name="users" size={22} /></div>
-              <h2>Following feed isn’t connected yet</h2>
-              <p>The posts API doesn’t identify posts from authors you follow.</p>
+              <h2>{followingError ? 'Following feed couldn’t be loaded' : isAuthenticated ? 'No stories from followed authors yet' : 'Sign in to see your following feed'}</h2>
+              <p>{followingError || (isAuthenticated ? 'Published stories from the authors you follow will appear here.' : 'Follow authors to build a feed of their published stories.')}</p>
+              {followingError && <button type="button" onClick={() => setFollowingRevision((revision) => revision + 1)}>Try again</button>}
+              {!isAuthenticated && <a className="profile-primary-button" href="/login">Sign in</a>}
               <button type="button" onClick={() => { setSearch(''); setActiveTab('Featured') }}>Show all stories</button>
             </div>
           ) : (
@@ -1104,19 +1801,29 @@ function App() {
             </>
           )}
         </main>
-        <RightSidebar />
+        <RightSidebar onTagClick={(tag) => navigateTo(tag
+          ? `/explore?tag=${encodeURIComponent(tag)}`
+          : '/explore')} />
       </div>
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {navigation.slice(0, 5).map((item) => (
+        {navigation.map((item) => (
           <button
             className={activeItem === item.label ? 'active' : ''}
             key={item.label}
             type="button"
             aria-label={item.label}
-            onClick={() => setActiveItem(item.label)}
+            onClick={() => {
+              if (item.label === 'Home') navigateTo('/')
+              if (item.label === 'Explore') navigateTo('/explore')
+              if (item.label === 'Following') {
+                navigateTo('/')
+                setActiveTab('Following')
+                setActiveItem('Following')
+              }
+            }}
           >
             <Icon name={item.icon} size={20} />
-            <span>{item.label === 'Reading history' ? 'History' : item.label}</span>
+            <span>{item.label}</span>
           </button>
         ))}
       </nav>
