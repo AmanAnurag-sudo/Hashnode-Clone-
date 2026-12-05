@@ -83,19 +83,37 @@ const getPostsByTag = async (req, res) => {
       `^\\s*${escapeRegex(tag.name)}\\s*$`,
       'i'
     );
-    const posts = await Post.find({
-      $and: [
-        Post.publishedFilter(),
-        {
-          $or: [
-            { tagRefs: tag._id },
-            { tags: { $regex: legacyTagName } }
-          ]
-        }
-      ]
-    })
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const requestedPage = Number.parseInt(req.query.page, 10);
+    const requestedLimit = Number.parseInt(req.query.limit, 10);
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
+      ? requestedPage
+      : 1;
+    const limit = Number.isInteger(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, 50)
+      : 10;
+    const filters = [
+      Post.publishedFilter(),
+      {
+        $or: [
+          { tagRefs: tag._id },
+          { tags: { $regex: legacyTagName } }
+        ]
+      }
+    ];
+    if (search) {
+      filters.push({
+        title: { $regex: escapeRegex(search), $options: 'i' }
+      });
+    }
+
+    const fetchedPosts = await Post.find({ $and: filters })
       .populate('author', 'name username profileImage')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit + 1);
+    const hasMore = fetchedPosts.length > limit;
+    const posts = fetchedPosts.slice(0, limit);
     const likeCounts = await Like.aggregate([
       { $match: { post: { $in: posts.map((post) => post._id) } } },
       { $group: { _id: '$post', count: { $sum: 1 } } }
@@ -106,6 +124,8 @@ const getPostsByTag = async (req, res) => {
 
     return res.status(200).json({
       success: true,
+      page,
+      hasMore,
       tag: {
         name: tag.name,
         slug: tag.slug

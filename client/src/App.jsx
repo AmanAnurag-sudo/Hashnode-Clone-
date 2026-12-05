@@ -1,8 +1,32 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ProfilePage from './ProfilePage.jsx'
 import './App.css'
 
 const avatarColors = ['avatar-lilac', 'avatar-sky', 'avatar-peach', 'avatar-mint']
+const publicPostPageSize = 10
+
+function getPublicPostsUrl(page, search, tagSlug) {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(publicPostPageSize),
+  })
+  if (search) params.set('search', search)
+
+  const endpoint = tagSlug
+    ? `/api/tags/${encodeURIComponent(tagSlug)}/posts`
+    : '/api/posts'
+  return `${endpoint}?${params.toString()}`
+}
+
+function appendUniquePosts(existingPosts, incomingPosts) {
+  const postIds = new Set(existingPosts.map((post) => post.id))
+  const uniqueIncomingPosts = incomingPosts.filter((post) => {
+    if (postIds.has(post.id)) return false
+    postIds.add(post.id)
+    return true
+  })
+  return [...existingPosts, ...uniqueIncomingPosts]
+}
 
 function isPublishedApiPost(post) {
   return Boolean(post && (
@@ -1362,14 +1386,35 @@ function App() {
   const [pendingInteractions, setPendingInteractions] = useState([])
   const [interactionError, setInteractionError] = useState('')
   const [posts, setPosts] = useState([])
+  const [currentPage, setCurrentPage] = useState(1)
+  const [hasMore, setHasMore] = useState(false)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [loadMoreError, setLoadMoreError] = useState('')
   const [feedStatus, setFeedStatus] = useState('loading')
   const [feedError, setFeedError] = useState('')
   const [retryCount, setRetryCount] = useState(0)
+  const loadMoreControllerRef = useRef(null)
+  const feedFilterKeyRef = useRef('')
   const authPage = pathname.match(/^\/(login|register)\/?$/)?.[1] || ''
   const writePostId = getWritePostIdFromPath()
   const isWriteRoute = /^\/write(?:\/|$)/.test(pathname)
   const isWriteEditor = pathname === '/write/new' || Boolean(writePostId)
   const isTagsPage = /^\/tags\/?$/.test(pathname)
+  const selectedTagDetails = availableTags.find((tag) =>
+    tag.slug === selectedTag ||
+    tag.name.toLowerCase() === selectedTag.toLowerCase()
+  )
+  const selectedTagSlug = selectedTagDetails?.slug || selectedTag
+  const handleSearchChange = (value) => {
+    loadMoreControllerRef.current?.abort()
+    loadMoreControllerRef.current = null
+    feedFilterKeyRef.current = JSON.stringify([selectedTagSlug, value.trim()])
+    setSearch(value)
+    setFeedStatus('loading')
+    setHasMore(false)
+    setIsLoadingMore(false)
+    setLoadMoreError('')
+  }
 
   useEffect(() => {
     const now = new Date()
@@ -1421,7 +1466,16 @@ function App() {
       setCurrentSlug(getPostSlugFromPath())
       setCurrentProfileUsername(getProfileUsernameFromPath())
       setSearch('')
-      setSelectedTag(new URLSearchParams(window.location.search).get('tag') || '')
+      const nextTag = new URLSearchParams(window.location.search).get('tag') || ''
+      setSelectedTag(nextTag)
+      loadMoreControllerRef.current?.abort()
+      loadMoreControllerRef.current = null
+      feedFilterKeyRef.current = JSON.stringify([nextTag, ''])
+      setHasMore(false)
+      setIsLoadingMore(false)
+      setLoadMoreError('')
+      setFeedStatus('loading')
+      setFeedError('')
       if (currentPath === '/explore') {
         setActiveItem('Explore')
         setActiveTab('Latest')
@@ -1442,7 +1496,15 @@ function App() {
     setCurrentSlug(getPostSlugFromPath())
     setCurrentProfileUsername(getProfileUsernameFromPath())
     setSearch('')
-    setSelectedTag(new URLSearchParams(window.location.search).get('tag') || '')
+    const nextTag = new URLSearchParams(window.location.search).get('tag') || ''
+    setSelectedTag(nextTag)
+    loadMoreControllerRef.current?.abort()
+    loadMoreControllerRef.current = null
+    feedFilterKeyRef.current = JSON.stringify([nextTag, ''])
+    setFeedStatus('loading')
+    setHasMore(false)
+    setIsLoadingMore(false)
+    setLoadMoreError('')
     if (window.location.pathname === '/explore') {
       setActiveItem('Explore')
       setActiveTab('Latest')
@@ -1462,8 +1524,14 @@ function App() {
     setCurrentSlug('')
     setCurrentProfileUsername('')
     setSelectedTag(tagSlug)
+    loadMoreControllerRef.current?.abort()
+    loadMoreControllerRef.current = null
+    feedFilterKeyRef.current = JSON.stringify([tagSlug, search.trim()])
     setFeedStatus('loading')
     setFeedError('')
+    setHasMore(false)
+    setIsLoadingMore(false)
+    setLoadMoreError('')
     setActiveItem('Explore')
     setActiveTab('Latest')
     window.scrollTo(0, 0)
@@ -1634,28 +1702,35 @@ function App() {
   }, [currentUser, followingRevision, isAuthenticated])
 
   useEffect(() => {
+    if (loadMoreControllerRef.current) {
+      loadMoreControllerRef.current.abort()
+      loadMoreControllerRef.current = null
+    }
+
+    const searchTerm = search.trim()
+    const filterKey = JSON.stringify([selectedTagSlug, searchTerm])
+    feedFilterKeyRef.current = filterKey
+
     if (currentSlug || currentProfileUsername || authPage || isWriteRoute || isTagsPage) return undefined
     if (selectedTag && tagsStatus === 'loading') return undefined
 
     const controller = new AbortController()
-    const searchTerm = search.trim()
-    const matchingTag = availableTags.find((tag) =>
-      tag.slug === selectedTag ||
-      tag.name.toLowerCase() === selectedTag.toLowerCase()
-    )
-    const tagSlug = matchingTag?.slug || selectedTag
+    const tagSlug = selectedTagSlug
 
     const loadPosts = async () => {
       setFeedStatus('loading')
       setFeedError('')
+      setPosts([])
+      setCurrentPage(1)
+      setHasMore(false)
+      setIsLoadingMore(false)
+      setLoadMoreError('')
 
       try {
-        const endpoint = tagSlug
-          ? `/api/tags/${encodeURIComponent(tagSlug)}/posts`
-          : searchTerm
-            ? `/api/posts?search=${encodeURIComponent(searchTerm)}`
-            : '/api/posts'
-        const response = await fetch(endpoint, { signal: controller.signal })
+        const response = await fetch(
+          getPublicPostsUrl(1, searchTerm, tagSlug),
+          { signal: controller.signal },
+        )
 
         if (!response.ok) {
           throw new Error(`Could not load stories (HTTP ${response.status}).`)
@@ -1663,11 +1738,20 @@ function App() {
 
         const result = await response.json()
 
-        if (!result.success || !Array.isArray(result.posts)) {
+        if (
+          !result.success ||
+          !Array.isArray(result.posts) ||
+          typeof result.hasMore !== 'boolean'
+        ) {
           throw new Error('The server returned an invalid stories response.')
         }
 
-        setPosts(result.posts.filter(isPublishedApiPost).map(mapApiPost))
+        setPosts(appendUniquePosts(
+          [],
+          result.posts.filter(isPublishedApiPost).map(mapApiPost),
+        ))
+        setCurrentPage(1)
+        setHasMore(result.hasMore)
         setFeedStatus('success')
       } catch (error) {
         if (error.name === 'AbortError') return
@@ -1681,7 +1765,54 @@ function App() {
       window.clearTimeout(debounce)
       controller.abort()
     }
-  }, [authPage, availableTags, currentProfileUsername, currentSlug, isTagsPage, isWriteRoute, retryCount, search, selectedTag, tagsStatus])
+  }, [authPage, currentProfileUsername, currentSlug, isTagsPage, isWriteRoute, retryCount, search, selectedTag, selectedTagSlug, tagsStatus])
+
+  const loadMorePosts = async () => {
+    if (!hasMore || loadMoreControllerRef.current) return
+
+    const controller = new AbortController()
+    const page = currentPage + 1
+    const searchTerm = search.trim()
+    const filterKey = JSON.stringify([selectedTagSlug, searchTerm])
+    loadMoreControllerRef.current = controller
+    setIsLoadingMore(true)
+    setLoadMoreError('')
+
+    try {
+      const response = await fetch(
+        getPublicPostsUrl(page, searchTerm, selectedTagSlug),
+        { signal: controller.signal },
+      )
+      if (!response.ok) {
+        throw new Error(`Could not load more stories (HTTP ${response.status}).`)
+      }
+
+      const result = await response.json()
+      if (
+        !result.success ||
+        !Array.isArray(result.posts) ||
+        typeof result.hasMore !== 'boolean'
+      ) {
+        throw new Error('The server returned an invalid stories response.')
+      }
+      if (feedFilterKeyRef.current !== filterKey) return
+
+      const nextPosts = result.posts
+        .filter(isPublishedApiPost)
+        .map(mapApiPost)
+      setPosts((currentPosts) => appendUniquePosts(currentPosts, nextPosts))
+      setCurrentPage(page)
+      setHasMore(result.hasMore)
+    } catch (error) {
+      if (error.name === 'AbortError') return
+      setLoadMoreError(error instanceof Error ? error.message : 'Could not load more stories.')
+    } finally {
+      if (loadMoreControllerRef.current === controller) {
+        loadMoreControllerRef.current = null
+        setIsLoadingMore(false)
+      }
+    }
+  }
 
   const visiblePosts = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -1745,10 +1876,6 @@ function App() {
     }
   }
 
-  const selectedTagDetails = availableTags.find((tag) =>
-    tag.slug === selectedTag ||
-    tag.name.toLowerCase() === selectedTag.toLowerCase()
-  )
   const selectedTagName = selectedTagDetails?.name || selectedTag
   const selectedTagCount = Number.isFinite(selectedTagDetails?.publishedPostCount)
     ? selectedTagDetails.publishedPostCount
@@ -1771,7 +1898,7 @@ function App() {
     <div className="app-shell">
       <Header
         search={search}
-        setSearch={setSearch}
+        setSearch={handleSearchChange}
         theme={theme}
         onToggleTheme={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
         isAuthenticated={isAuthenticated}
@@ -1911,7 +2038,7 @@ function App() {
               <h2>{selectedTag ? 'No stories found for this topic' : search.trim() ? 'No stories found' : 'No published stories yet'}</h2>
               <p>{selectedTag ? 'Try another topic or clear the selected tag.' : search.trim() ? 'Try a different search, or explore the latest stories from the community.' : 'Check back soon for stories from the community.'}</p>
               {selectedTag && <button type="button" onClick={() => selectTag('')}>Clear topic</button>}
-              {!selectedTag && search.trim() && <button type="button" onClick={() => setSearch('')}>Clear search</button>}
+              {!selectedTag && search.trim() && <button type="button" onClick={() => handleSearchChange('')}>Clear search</button>}
             </div>
           ) : visiblePosts.length ? (
             <div className="post-list">
@@ -1938,17 +2065,30 @@ function App() {
               <p>{followingError || (isAuthenticated ? 'Published stories from the authors you follow will appear here.' : 'Follow authors to build a feed of their published stories.')}</p>
               {followingError && <button type="button" onClick={() => setFollowingRevision((revision) => revision + 1)}>Try again</button>}
               {!isAuthenticated && <a className="profile-primary-button" href="/login">Sign in</a>}
-              <button type="button" onClick={() => { setSearch(''); selectTag(''); setActiveTab('Featured') }}>Show all stories</button>
+              <button type="button" onClick={() => { handleSearchChange(''); selectTag(''); setActiveTab('Featured') }}>Show all stories</button>
             </div>
           ) : (
             <div className="empty-state">
               <div className="empty-state-icon"><Icon name="search" size={22} /></div>
               <h2>No stories found</h2>
               <p>Try a different search, or explore the latest stories from the community.</p>
-              <button type="button" onClick={() => { setSearch(''); selectTag(''); setActiveTab('Featured') }}>Clear filters</button>
+              <button type="button" onClick={() => { handleSearchChange(''); selectTag(''); setActiveTab('Featured') }}>Clear filters</button>
             </div>
           )}
-          {feedStatus === 'success' && posts.length > 0 && (
+          {feedStatus === 'success' && hasMore && (
+            <div className="load-more-container">
+              {loadMoreError && <p className="load-more-error" role="alert">{loadMoreError}</p>}
+              <button
+                className="load-more-button"
+                type="button"
+                disabled={isLoadingMore}
+                onClick={loadMorePosts}
+              >
+                {isLoadingMore ? 'Loading more stories…' : loadMoreError ? 'Try again' : 'Load More'}
+              </button>
+            </div>
+          )}
+          {feedStatus === 'success' && posts.length > 0 && !hasMore && (
             <div className="feed-end">You’re all caught up <span aria-hidden="true">✦</span></div>
           )}
             </>

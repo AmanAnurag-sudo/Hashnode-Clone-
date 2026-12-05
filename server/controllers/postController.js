@@ -196,14 +196,26 @@ const getPosts = async (req, res) => {
   try {
     const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
     const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const posts = await Post.find({
+    const requestedPage = Number.parseInt(req.query.page, 10);
+    const requestedLimit = Number.parseInt(req.query.limit, 10);
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
+      ? requestedPage
+      : 1;
+    const limit = Number.isInteger(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, 50)
+      : 10;
+    const fetchedPosts = await Post.find({
       ...Post.publishedFilter(),
       ...(escapedSearch
         ? { title: { $regex: escapedSearch, $options: 'i' } }
         : {})
     })
       .populate('author', 'name username profileImage')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit + 1);
+    const hasMore = fetchedPosts.length > limit;
+    const posts = fetchedPosts.slice(0, limit);
     const likeCounts = await Like.aggregate([
       { $match: { post: { $in: posts.map((post) => post._id) } } },
       { $group: { _id: '$post', count: { $sum: 1 } } }
@@ -214,6 +226,8 @@ const getPosts = async (req, res) => {
 
     return res.status(200).json({
       success: true,
+      page,
+      hasMore,
       posts: posts.map((post) => ({
         ...serializePost(post),
         likes: countsByPostId.get(post._id.toString()) || 0
