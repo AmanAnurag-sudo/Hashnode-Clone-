@@ -1,5 +1,6 @@
 const Post = require('../models/Post');
 const Tag = require('../models/Tag');
+const Like = require('../models/Like');
 
 const escapeRegex = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -92,7 +93,16 @@ const getPostsByTag = async (req, res) => {
           ]
         }
       ]
-    }).sort({ createdAt: -1 });
+    })
+      .populate('author', 'name username profileImage')
+      .sort({ createdAt: -1 });
+    const likeCounts = await Like.aggregate([
+      { $match: { post: { $in: posts.map((post) => post._id) } } },
+      { $group: { _id: '$post', count: { $sum: 1 } } }
+    ]);
+    const countsByPostId = new Map(
+      likeCounts.map(({ _id, count }) => [_id.toString(), count])
+    );
 
     return res.status(200).json({
       success: true,
@@ -100,7 +110,10 @@ const getPostsByTag = async (req, res) => {
         name: tag.name,
         slug: tag.slug
       },
-      posts: posts.map(serializePost)
+      posts: posts.map((post) => ({
+        ...serializePost(post),
+        likes: countsByPostId.get(post._id.toString()) || 0
+      }))
     });
   } catch (error) {
     return res.status(500).json({

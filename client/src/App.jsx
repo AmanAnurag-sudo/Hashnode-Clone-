@@ -416,7 +416,7 @@ function Sidebar({ activeItem, onNavigate, onWrite }) {
   )
 }
 
-function PostCard({ post, isLiked, isBookmarked, isPending, onLike, onBookmark, onOpenPost, onNavigateProfile, onTagClick }) {
+function PostCard({ post, tagOptions, isLiked, isBookmarked, isPending, onLike, onBookmark, onOpenPost, onNavigateProfile, onTagClick }) {
   const [avatarImageFailed, setAvatarImageFailed] = useState(false)
   const [coverImageFailed, setCoverImageFailed] = useState(false)
   const showAvatarImage = post.avatarImage && !avatarImageFailed
@@ -485,12 +485,18 @@ function PostCard({ post, isLiked, isBookmarked, isPending, onLike, onBookmark, 
         </a>
         <p className="post-description">{post.description}</p>
         <div className="post-tags">
-          {post.tags.map((tag) => (
-            <a href={`/explore?tag=${encodeURIComponent(tag)}`} key={tag} onClick={(event) => {
-              event.preventDefault()
-              onTagClick(tag)
-            }}>#{tag}</a>
-          ))}
+          {post.tags.map((tag) => {
+            const tagSlug = tagOptions.find((option) =>
+              option.name.toLowerCase() === tag.toLowerCase()
+            )?.slug || tag.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+            return (
+              <a href={`/explore?tag=${encodeURIComponent(tagSlug)}`} key={tag} onClick={(event) => {
+                event.preventDefault()
+                onTagClick(tagSlug)
+              }}>#{tag}</a>
+            )
+          })}
         </div>
         <div className="post-footer">
           <span className="read-time"><Icon name="clock" size={15} /> {post.readTime} min read</span>
@@ -1222,32 +1228,8 @@ function WritePage({ postId, isEditor, onNavigate }) {
   )
 }
 
-function RightSidebar({ onTagClick }) {
-  const [tags, setTags] = useState([])
-  const [status, setStatus] = useState('loading')
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    const controller = new AbortController()
-    fetch('/api/tags', { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Could not load topics (HTTP ${response.status}).`)
-        const result = await response.json()
-        if (!result?.success || !Array.isArray(result.tags)) {
-          throw new Error(result?.message || 'The server returned an invalid topics response.')
-        }
-        setTags(result.tags.filter((tag) => tag.publishedPostCount > 0).slice(0, 10))
-        setStatus('success')
-      })
-      .catch((error) => {
-        if (error.name !== 'AbortError') {
-          setError(error instanceof Error ? error.message : 'Could not load topics.')
-          setStatus('error')
-        }
-      })
-    return () => controller.abort()
-  }, [])
-
+function RightSidebar({ tags, status, error, onTagClick }) {
+  const visibleTags = tags.filter((tag) => tag.publishedPostCount > 0).slice(0, 10)
   return (
     <aside className="right-sidebar" id="explore" aria-label="Discover topics">
       <section className="rail-section">
@@ -1261,14 +1243,14 @@ function RightSidebar({ onTagClick }) {
         <div className="topic-list">
           {status === 'loading' ? <p className="topic-status">Loading topics…</p> : null}
           {status === 'error' ? <p className="topic-status" role="alert">{error}</p> : null}
-          {status === 'success' && tags.length === 0 ? <p className="topic-status">No tagged stories yet.</p> : null}
-          {tags.map((tag, index) => (
+          {status === 'success' && visibleTags.length === 0 ? <p className="topic-status">No tagged stories yet.</p> : null}
+          {visibleTags.map((tag, index) => (
             <a
-              href={`/explore?tag=${encodeURIComponent(tag.name)}`}
+              href={`/explore?tag=${encodeURIComponent(tag.slug)}`}
               key={tag.slug}
               onClick={(event) => {
                 event.preventDefault()
-                onTagClick(tag.name)
+                onTagClick(tag.slug)
               }}
             >
               <span className={`topic-dot ${['dot-blue', 'dot-yellow', 'dot-purple', 'dot-green'][index % 4]}`} />
@@ -1304,7 +1286,11 @@ function App() {
   })
   const [activeItem, setActiveItem] = useState(() => window.location.pathname === '/explore' ? 'Explore' : 'Home')
   const [activeTab, setActiveTab] = useState(() => window.location.pathname === '/explore' ? 'Latest' : 'Featured')
-  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('tag') || '')
+  const [search, setSearch] = useState('')
+  const [selectedTag, setSelectedTag] = useState(() => new URLSearchParams(window.location.search).get('tag') || '')
+  const [availableTags, setAvailableTags] = useState([])
+  const [tagsStatus, setTagsStatus] = useState('loading')
+  const [tagsError, setTagsError] = useState('')
   const [followingUsernames, setFollowingUsernames] = useState([])
   const [followingError, setFollowingError] = useState('')
   const [followingRevision, setFollowingRevision] = useState(0)
@@ -1341,12 +1327,37 @@ function App() {
   }, [theme])
 
   useEffect(() => {
+    const controller = new AbortController()
+
+    const loadTags = async () => {
+      try {
+        const response = await fetch('/api/tags', { signal: controller.signal })
+        if (!response.ok) throw new Error(`Could not load topics (HTTP ${response.status}).`)
+        const result = await response.json()
+        if (!result?.success || !Array.isArray(result.tags)) {
+          throw new Error(result?.message || 'The server returned an invalid topics response.')
+        }
+        setAvailableTags(result.tags)
+        setTagsStatus('success')
+      } catch (error) {
+        if (error.name === 'AbortError') return
+        setTagsError(error instanceof Error ? error.message : 'Could not load topics.')
+        setTagsStatus('error')
+      }
+    }
+
+    loadTags()
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
     const syncRoute = () => {
       const currentPath = window.location.pathname
       setPathname(currentPath)
       setCurrentSlug(getPostSlugFromPath())
       setCurrentProfileUsername(getProfileUsernameFromPath())
-      setSearch(new URLSearchParams(window.location.search).get('tag') || '')
+      setSearch('')
+      setSelectedTag(new URLSearchParams(window.location.search).get('tag') || '')
       if (currentPath === '/explore') {
         setActiveItem('Explore')
         setActiveTab('Latest')
@@ -1364,7 +1375,8 @@ function App() {
     setPathname(window.location.pathname)
     setCurrentSlug(getPostSlugFromPath())
     setCurrentProfileUsername(getProfileUsernameFromPath())
-    setSearch(new URLSearchParams(window.location.search).get('tag') || '')
+    setSearch('')
+    setSelectedTag(new URLSearchParams(window.location.search).get('tag') || '')
     if (window.location.pathname === '/explore') {
       setActiveItem('Explore')
       setActiveTab('Latest')
@@ -1372,6 +1384,20 @@ function App() {
       setActiveItem('Home')
       setActiveTab('Featured')
     }
+    window.scrollTo(0, 0)
+  }
+
+  const selectTag = (tagSlug) => {
+    const path = tagSlug ? `/explore?tag=${encodeURIComponent(tagSlug)}` : '/explore'
+    window.history.pushState({}, '', path)
+    setPathname('/explore')
+    setCurrentSlug('')
+    setCurrentProfileUsername('')
+    setSelectedTag(tagSlug)
+    setFeedStatus('loading')
+    setFeedError('')
+    setActiveItem('Explore')
+    setActiveTab('Latest')
     window.scrollTo(0, 0)
   }
 
@@ -1541,15 +1567,27 @@ function App() {
 
   useEffect(() => {
     if (currentSlug || currentProfileUsername || authPage || isWriteRoute) return undefined
+    if (selectedTag && tagsStatus === 'loading') return undefined
 
     const controller = new AbortController()
+    const searchTerm = search.trim()
+    const matchingTag = availableTags.find((tag) =>
+      tag.slug === selectedTag ||
+      tag.name.toLowerCase() === selectedTag.toLowerCase()
+    )
+    const tagSlug = matchingTag?.slug || selectedTag
 
     const loadPosts = async () => {
       setFeedStatus('loading')
       setFeedError('')
 
       try {
-        const response = await fetch('/api/posts', { signal: controller.signal })
+        const endpoint = tagSlug
+          ? `/api/tags/${encodeURIComponent(tagSlug)}/posts`
+          : searchTerm
+            ? `/api/posts?search=${encodeURIComponent(searchTerm)}`
+            : '/api/posts'
+        const response = await fetch(endpoint, { signal: controller.signal })
 
         if (!response.ok) {
           throw new Error(`Could not load stories (HTTP ${response.status}).`)
@@ -1570,9 +1608,12 @@ function App() {
       }
     }
 
-    loadPosts()
-    return () => controller.abort()
-  }, [authPage, currentProfileUsername, currentSlug, isWriteRoute, retryCount])
+    const debounce = window.setTimeout(loadPosts, 300)
+    return () => {
+      window.clearTimeout(debounce)
+      controller.abort()
+    }
+  }, [authPage, availableTags, currentProfileUsername, currentSlug, isWriteRoute, retryCount, search, selectedTag, tagsStatus])
 
   const visiblePosts = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -1756,8 +1797,10 @@ function App() {
           ) : posts.length === 0 ? (
             <div className="empty-state feed-status">
               <div className="empty-state-icon"><Icon name="write" size={22} /></div>
-              <h2>No published stories yet</h2>
-              <p>Check back soon for stories from the community.</p>
+              <h2>{selectedTag ? 'No stories found for this topic' : search.trim() ? 'No stories found' : 'No published stories yet'}</h2>
+              <p>{selectedTag ? 'Try another topic or clear the selected tag.' : search.trim() ? 'Try a different search, or explore the latest stories from the community.' : 'Check back soon for stories from the community.'}</p>
+              {selectedTag && <button type="button" onClick={() => selectTag('')}>Clear topic</button>}
+              {!selectedTag && search.trim() && <button type="button" onClick={() => setSearch('')}>Clear search</button>}
             </div>
           ) : visiblePosts.length ? (
             <div className="post-list">
@@ -1765,6 +1808,7 @@ function App() {
                 <PostCard
                   key={post.id}
                   post={post}
+                  tagOptions={availableTags}
                   isLiked={likedPosts.includes(post.id)}
                   isBookmarked={bookmarkedPosts.includes(post.id)}
                   isPending={pendingInteractions.includes(`like-${post.id}`) || pendingInteractions.includes(`bookmark-${post.id}`)}
@@ -1772,9 +1816,7 @@ function App() {
                   onBookmark={(id, isActive) => updateInteraction(id, 'bookmark', isActive)}
                   onOpenPost={openPost}
                   onNavigateProfile={navigateToProfile}
-                  onTagClick={(tag) => navigateTo(tag
-                    ? `/explore?tag=${encodeURIComponent(tag)}`
-                    : '/explore')}
+                  onTagClick={selectTag}
                 />
               ))}
             </div>
@@ -1785,14 +1827,14 @@ function App() {
               <p>{followingError || (isAuthenticated ? 'Published stories from the authors you follow will appear here.' : 'Follow authors to build a feed of their published stories.')}</p>
               {followingError && <button type="button" onClick={() => setFollowingRevision((revision) => revision + 1)}>Try again</button>}
               {!isAuthenticated && <a className="profile-primary-button" href="/login">Sign in</a>}
-              <button type="button" onClick={() => { setSearch(''); setActiveTab('Featured') }}>Show all stories</button>
+              <button type="button" onClick={() => { setSearch(''); selectTag(''); setActiveTab('Featured') }}>Show all stories</button>
             </div>
           ) : (
             <div className="empty-state">
               <div className="empty-state-icon"><Icon name="search" size={22} /></div>
               <h2>No stories found</h2>
               <p>Try a different search, or explore the latest stories from the community.</p>
-              <button type="button" onClick={() => { setSearch(''); setActiveTab('Featured') }}>Clear filters</button>
+              <button type="button" onClick={() => { setSearch(''); selectTag(''); setActiveTab('Featured') }}>Clear filters</button>
             </div>
           )}
           {feedStatus === 'success' && posts.length > 0 && (
@@ -1801,9 +1843,12 @@ function App() {
             </>
           )}
         </main>
-        <RightSidebar onTagClick={(tag) => navigateTo(tag
-          ? `/explore?tag=${encodeURIComponent(tag)}`
-          : '/explore')} />
+        <RightSidebar
+          tags={availableTags}
+          status={tagsStatus}
+          error={tagsError}
+          onTagClick={selectTag}
+        />
       </div>
       <nav className="mobile-nav" aria-label="Mobile navigation">
         {navigation.map((item) => (

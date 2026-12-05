@@ -1,5 +1,7 @@
 const Post = require('../models/Post');
 const Tag = require('../models/Tag');
+const Like = require('../models/Like');
+const Bookmark = require('../models/Bookmark');
 
 const isValidPostStatus = (status) =>
   status === 'draft' || status === 'published';
@@ -192,13 +194,30 @@ const createPost = async (req, res) => {
 
 const getPosts = async (req, res) => {
   try {
-    const posts = await Post.find(Post.publishedFilter())
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const posts = await Post.find({
+      ...Post.publishedFilter(),
+      ...(escapedSearch
+        ? { title: { $regex: escapedSearch, $options: 'i' } }
+        : {})
+    })
       .populate('author', 'name username profileImage')
       .sort({ createdAt: -1 });
+    const likeCounts = await Like.aggregate([
+      { $match: { post: { $in: posts.map((post) => post._id) } } },
+      { $group: { _id: '$post', count: { $sum: 1 } } }
+    ]);
+    const countsByPostId = new Map(
+      likeCounts.map(({ _id, count }) => [_id.toString(), count])
+    );
 
     return res.status(200).json({
       success: true,
-      posts: posts.map(serializePost)
+      posts: posts.map((post) => ({
+        ...serializePost(post),
+        likes: countsByPostId.get(post._id.toString()) || 0
+      }))
     });
   } catch (error) {
     return res.status(500).json({
@@ -241,6 +260,88 @@ const searchPosts = async (req, res) => {
   }
 };
 
+const getMyInteractions = async (req, res) => {
+  try {
+    const [likedPostIds, bookmarkedPostIds] = await Promise.all([
+      Like.distinct('post', { user: req.user._id }),
+      Bookmark.distinct('post', { user: req.user._id })
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      likedPostIds: likedPostIds.map((id) => id.toString()),
+      bookmarkedPostIds: bookmarkedPostIds.map((id) => id.toString())
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
+const updatePostInteraction = async (req, res, Model, interaction) => {
+  try {
+    const post = await Post.findOne({
+      _id: req.params.id,
+      ...Post.publishedFilter()
+    }).select('_id');
+
+    if (!post) {
+      return res.status(404).json({
+        success: false,
+        message: 'Published post not found'
+      });
+    }
+
+    const filter = { user: req.user._id, post: post._id };
+    const isActive = req.method === 'POST';
+
+    if (isActive) {
+      try {
+        await Model.create(filter);
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+      }
+    } else {
+      await Model.deleteOne(filter);
+    }
+
+    const response = {
+      success: true,
+      [interaction]: isActive
+    };
+    if (interaction === 'liked') {
+      response.count = await Like.countDocuments({ post: post._id });
+    }
+
+    return res.status(200).json(response);
+  } catch (error) {
+    if (error.name === 'CastError') {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid post ID'
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
+const likePost = (req, res) =>
+  updatePostInteraction(req, res, Like, 'liked');
+
+const unlikePost = (req, res) =>
+  updatePostInteraction(req, res, Like, 'liked');
+
+const bookmarkPost = (req, res) =>
+  updatePostInteraction(req, res, Bookmark, 'bookmarked');
+
+const unbookmarkPost = (req, res) =>
+  updatePostInteraction(req, res, Bookmark, 'bookmarked');
 
 const getPostBySlug = async (req, res) => {
   try {
@@ -430,6 +531,11 @@ const deletePost = async (req, res) => {
 module.exports = {
   createPost,
   getPosts,
+  getMyInteractions,
+  likePost,
+  unlikePost,
+  bookmarkPost,
+  unbookmarkPost,
   searchPosts,
   getPostBySlug,
   getMyPosts,
