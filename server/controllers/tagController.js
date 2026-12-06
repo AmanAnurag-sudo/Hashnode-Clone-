@@ -1,15 +1,9 @@
 const Post = require('../models/Post');
 const Tag = require('../models/Tag');
-const Like = require('../models/Like');
+const { getPublicPosts, isValidPostSort } = require('../utils/publicPosts');
 
 const escapeRegex = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-const serializePost = (post) => {
-  const postObject = post.toObject();
-  delete postObject.tagRefs;
-  return postObject;
-};
 
 const getTags = async (req, res) => {
   try {
@@ -84,6 +78,7 @@ const getPostsByTag = async (req, res) => {
       'i'
     );
     const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const sort = typeof req.query.sort === 'string' ? req.query.sort : 'latest';
     const requestedPage = Number.parseInt(req.query.page, 10);
     const requestedLimit = Number.parseInt(req.query.limit, 10);
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
@@ -92,6 +87,13 @@ const getPostsByTag = async (req, res) => {
     const limit = Number.isInteger(requestedLimit) && requestedLimit > 0
       ? Math.min(requestedLimit, 50)
       : 10;
+    if (!isValidPostSort(sort)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Sort must be latest, oldest, or popular'
+      });
+    }
+
     const filters = [
       Post.publishedFilter(),
       {
@@ -107,20 +109,12 @@ const getPostsByTag = async (req, res) => {
       });
     }
 
-    const fetchedPosts = await Post.find({ $and: filters })
-      .populate('author', 'name username profileImage')
-      .sort({ createdAt: -1, _id: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit + 1);
-    const hasMore = fetchedPosts.length > limit;
-    const posts = fetchedPosts.slice(0, limit);
-    const likeCounts = await Like.aggregate([
-      { $match: { post: { $in: posts.map((post) => post._id) } } },
-      { $group: { _id: '$post', count: { $sum: 1 } } }
-    ]);
-    const countsByPostId = new Map(
-      likeCounts.map(({ _id, count }) => [_id.toString(), count])
-    );
+    const { posts, hasMore } = await getPublicPosts({
+      filter: { $and: filters },
+      sort,
+      page,
+      limit
+    });
 
     return res.status(200).json({
       success: true,
@@ -130,10 +124,7 @@ const getPostsByTag = async (req, res) => {
         name: tag.name,
         slug: tag.slug
       },
-      posts: posts.map((post) => ({
-        ...serializePost(post),
-        likes: countsByPostId.get(post._id.toString()) || 0
-      }))
+      posts
     });
   } catch (error) {
     return res.status(500).json({

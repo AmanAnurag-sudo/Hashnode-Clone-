@@ -5,10 +5,11 @@ import './App.css'
 const avatarColors = ['avatar-lilac', 'avatar-sky', 'avatar-peach', 'avatar-mint']
 const publicPostPageSize = 10
 
-function getPublicPostsUrl(page, search, tagSlug) {
+function getPublicPostsUrl(page, search, tagSlug, sort) {
   const params = new URLSearchParams({
     page: String(page),
     limit: String(publicPostPageSize),
+    sort,
   })
   if (search) params.set('search', search)
 
@@ -1373,6 +1374,7 @@ function App() {
   )
   const [activeTab, setActiveTab] = useState(() => window.location.pathname === '/explore' ? 'Latest' : 'Featured')
   const [search, setSearch] = useState('')
+  const [postSort, setPostSort] = useState('latest')
   const [selectedTag, setSelectedTag] = useState(() => new URLSearchParams(window.location.search).get('tag') || '')
   const [availableTags, setAvailableTags] = useState([])
   const [tagsStatus, setTagsStatus] = useState('loading')
@@ -1408,9 +1410,22 @@ function App() {
   const handleSearchChange = (value) => {
     loadMoreControllerRef.current?.abort()
     loadMoreControllerRef.current = null
-    feedFilterKeyRef.current = JSON.stringify([selectedTagSlug, value.trim()])
+    feedFilterKeyRef.current = JSON.stringify([selectedTagSlug, value.trim(), postSort])
     setSearch(value)
     setFeedStatus('loading')
+    setHasMore(false)
+    setIsLoadingMore(false)
+    setLoadMoreError('')
+  }
+
+  const handleSortChange = (value) => {
+    loadMoreControllerRef.current?.abort()
+    loadMoreControllerRef.current = null
+    feedFilterKeyRef.current = JSON.stringify([selectedTagSlug, search.trim(), value])
+    setPostSort(value)
+    setCurrentPage(1)
+    setFeedStatus('loading')
+    setFeedError('')
     setHasMore(false)
     setIsLoadingMore(false)
     setLoadMoreError('')
@@ -1470,7 +1485,7 @@ function App() {
       setSelectedTag(nextTag)
       loadMoreControllerRef.current?.abort()
       loadMoreControllerRef.current = null
-      feedFilterKeyRef.current = JSON.stringify([nextTag, ''])
+      feedFilterKeyRef.current = JSON.stringify([nextTag, '', postSort])
       setHasMore(false)
       setIsLoadingMore(false)
       setLoadMoreError('')
@@ -1488,7 +1503,7 @@ function App() {
     }
     window.addEventListener('popstate', syncRoute)
     return () => window.removeEventListener('popstate', syncRoute)
-  }, [])
+  }, [postSort])
 
   const navigateTo = (path) => {
     window.history.pushState({}, '', path)
@@ -1500,7 +1515,7 @@ function App() {
     setSelectedTag(nextTag)
     loadMoreControllerRef.current?.abort()
     loadMoreControllerRef.current = null
-    feedFilterKeyRef.current = JSON.stringify([nextTag, ''])
+    feedFilterKeyRef.current = JSON.stringify([nextTag, '', postSort])
     setFeedStatus('loading')
     setHasMore(false)
     setIsLoadingMore(false)
@@ -1526,7 +1541,7 @@ function App() {
     setSelectedTag(tagSlug)
     loadMoreControllerRef.current?.abort()
     loadMoreControllerRef.current = null
-    feedFilterKeyRef.current = JSON.stringify([tagSlug, search.trim()])
+    feedFilterKeyRef.current = JSON.stringify([tagSlug, search.trim(), postSort])
     setFeedStatus('loading')
     setFeedError('')
     setHasMore(false)
@@ -1708,7 +1723,7 @@ function App() {
     }
 
     const searchTerm = search.trim()
-    const filterKey = JSON.stringify([selectedTagSlug, searchTerm])
+    const filterKey = JSON.stringify([selectedTagSlug, searchTerm, postSort])
     feedFilterKeyRef.current = filterKey
 
     if (currentSlug || currentProfileUsername || authPage || isWriteRoute || isTagsPage) return undefined
@@ -1728,7 +1743,7 @@ function App() {
 
       try {
         const response = await fetch(
-          getPublicPostsUrl(1, searchTerm, tagSlug),
+          getPublicPostsUrl(1, searchTerm, tagSlug, postSort),
           { signal: controller.signal },
         )
 
@@ -1765,7 +1780,7 @@ function App() {
       window.clearTimeout(debounce)
       controller.abort()
     }
-  }, [authPage, currentProfileUsername, currentSlug, isTagsPage, isWriteRoute, retryCount, search, selectedTag, selectedTagSlug, tagsStatus])
+  }, [authPage, currentProfileUsername, currentSlug, isTagsPage, isWriteRoute, postSort, retryCount, search, selectedTag, selectedTagSlug, tagsStatus])
 
   const loadMorePosts = async () => {
     if (!hasMore || loadMoreControllerRef.current) return
@@ -1773,14 +1788,14 @@ function App() {
     const controller = new AbortController()
     const page = currentPage + 1
     const searchTerm = search.trim()
-    const filterKey = JSON.stringify([selectedTagSlug, searchTerm])
+    const filterKey = JSON.stringify([selectedTagSlug, searchTerm, postSort])
     loadMoreControllerRef.current = controller
     setIsLoadingMore(true)
     setLoadMoreError('')
 
     try {
       const response = await fetch(
-        getPublicPostsUrl(page, searchTerm, selectedTagSlug),
+        getPublicPostsUrl(page, searchTerm, selectedTagSlug, postSort),
         { signal: controller.signal },
       )
       if (!response.ok) {
@@ -2001,20 +2016,30 @@ function App() {
               </button>
             )}
           </div>
-          <div className="feed-tabs" role="tablist" aria-label="Feed type">
-            {['Featured', 'Following', 'Latest'].map((tab) => (
-              <button
-                className={`feed-tab ${activeTab === tab ? 'active' : ''}`}
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab}
-                onClick={() => setActiveTab(tab)}
-              >
-                {tab}
-                {tab === 'Featured' && <span className="featured-spark">✦</span>}
-              </button>
-            ))}
+          <div className="feed-toolbar">
+            <div className="feed-tabs" role="tablist" aria-label="Feed type">
+              {['Featured', 'Following', 'Latest'].map((tab) => (
+                <button
+                  className={`feed-tab ${activeTab === tab ? 'active' : ''}`}
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab}
+                  onClick={() => setActiveTab(tab)}
+                >
+                  {tab}
+                  {tab === 'Featured' && <span className="featured-spark">✦</span>}
+                </button>
+              ))}
+            </div>
+            <label className="feed-sort">
+              <span>Sort by</span>
+              <select value={postSort} onChange={(event) => handleSortChange(event.target.value)}>
+                <option value="latest">Latest</option>
+                <option value="oldest">Oldest</option>
+                <option value="popular">Most Popular</option>
+              </select>
+            </label>
           </div>
           {interactionError && <p className="interaction-error" role="alert">{interactionError}</p>}
           {feedStatus === 'loading' ? (
