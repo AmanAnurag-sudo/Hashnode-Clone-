@@ -146,6 +146,7 @@ const navigation = [
   { label: 'Explore', icon: 'compass' },
   { label: 'Tags', icon: 'tag' },
   { label: 'Following', icon: 'users' },
+  { label: 'Bookmarks', icon: 'bookmark' },
 ]
 
 function Logo() {
@@ -1370,7 +1371,8 @@ function App() {
   const [activeItem, setActiveItem] = useState(() =>
     /^\/tags\/?$/.test(window.location.pathname)
       ? 'Tags'
-      : window.location.pathname === '/explore' ? 'Explore' : 'Home'
+      : window.location.pathname === '/explore' ? 'Explore'
+        : /^\/bookmarks\/?$/.test(window.location.pathname) ? 'Bookmarks' : 'Home'
   )
   const [activeTab, setActiveTab] = useState(() => window.location.pathname === '/explore' ? 'Latest' : 'Featured')
   const [search, setSearch] = useState('')
@@ -1387,6 +1389,10 @@ function App() {
   const [bookmarkedPosts, setBookmarkedPosts] = useState([])
   const [pendingInteractions, setPendingInteractions] = useState([])
   const [interactionError, setInteractionError] = useState('')
+  const [savedPosts, setSavedPosts] = useState([])
+  const [savedPostsStatus, setSavedPostsStatus] = useState('loading')
+  const [savedPostsError, setSavedPostsError] = useState('')
+  const [savedPostsRetryCount, setSavedPostsRetryCount] = useState(0)
   const [posts, setPosts] = useState([])
   const [currentPage, setCurrentPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
@@ -1402,6 +1408,7 @@ function App() {
   const isWriteRoute = /^\/write(?:\/|$)/.test(pathname)
   const isWriteEditor = pathname === '/write/new' || Boolean(writePostId)
   const isTagsPage = /^\/tags\/?$/.test(pathname)
+  const isBookmarksPage = /^\/bookmarks\/?$/.test(pathname)
   const selectedTagDetails = availableTags.find((tag) =>
     tag.slug === selectedTag ||
     tag.name.toLowerCase() === selectedTag.toLowerCase()
@@ -1496,6 +1503,8 @@ function App() {
         setActiveTab('Latest')
       } else if (/^\/tags\/?$/.test(currentPath)) {
         setActiveItem('Tags')
+      } else if (/^\/bookmarks\/?$/.test(currentPath)) {
+        setActiveItem('Bookmarks')
       } else if (currentPath === '/') {
         setActiveItem('Home')
         setActiveTab('Featured')
@@ -1525,6 +1534,8 @@ function App() {
       setActiveTab('Latest')
     } else if (/^\/tags\/?$/.test(window.location.pathname)) {
       setActiveItem('Tags')
+    } else if (/^\/bookmarks\/?$/.test(window.location.pathname)) {
+      setActiveItem('Bookmarks')
     } else if (window.location.pathname === '/') {
       setActiveItem('Home')
       setActiveTab('Featured')
@@ -1576,7 +1587,9 @@ function App() {
   const handleLoginSuccess = () => {
     setIsAuthenticated(true)
     const requestedPath = new URLSearchParams(window.location.search).get('next')
-    navigateTo(requestedPath && requestedPath.startsWith('/') ? requestedPath : isWriteRoute ? '/write' : '/')
+    navigateTo(requestedPath && requestedPath.startsWith('/')
+      ? requestedPath
+      : isBookmarksPage ? '/bookmarks' : isWriteRoute ? '/write' : '/')
   }
 
   const handleLogout = () => {
@@ -1588,6 +1601,7 @@ function App() {
     setFollowingError('')
     setLikedPosts([])
     setBookmarkedPosts([])
+    setSavedPosts([])
     setPendingInteractions([])
     setInteractionError('')
     window.history.pushState({}, '', '/login')
@@ -1633,6 +1647,7 @@ function App() {
             setFollowingUsernames([])
             setLikedPosts([])
             setBookmarkedPosts([])
+            setSavedPosts([])
           }
         }
       }
@@ -1717,6 +1732,42 @@ function App() {
   }, [currentUser, followingRevision, isAuthenticated])
 
   useEffect(() => {
+    if (!isBookmarksPage || !isAuthenticated) return undefined
+
+    const controller = new AbortController()
+    const loadSavedPosts = async () => {
+      setSavedPostsStatus('loading')
+      setSavedPostsError('')
+
+      try {
+        const token = window.localStorage.getItem('hashnode-token')
+        if (!token) throw new Error('Your sign-in has expired.')
+        const response = await fetch('/api/posts/mine/bookmarks', {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        })
+        if (!response.ok) {
+          const result = await response.json().catch(() => null)
+          throw new Error(result?.message || `Could not load your bookmarks (HTTP ${response.status}).`)
+        }
+        const result = await response.json()
+        if (!result?.success || !Array.isArray(result.posts)) {
+          throw new Error(result?.message || 'The server returned an invalid bookmarks response.')
+        }
+        setSavedPosts(result.posts.filter(isPublishedApiPost).map(mapApiPost))
+        setSavedPostsStatus('success')
+      } catch (error) {
+        if (error.name === 'AbortError') return
+        setSavedPostsError(error instanceof Error ? error.message : 'Could not load your bookmarks.')
+        setSavedPostsStatus('error')
+      }
+    }
+
+    loadSavedPosts()
+    return () => controller.abort()
+  }, [isBookmarksPage, isAuthenticated, savedPostsRetryCount])
+
+  useEffect(() => {
     if (loadMoreControllerRef.current) {
       loadMoreControllerRef.current.abort()
       loadMoreControllerRef.current = null
@@ -1726,7 +1777,7 @@ function App() {
     const filterKey = JSON.stringify([selectedTagSlug, searchTerm, postSort])
     feedFilterKeyRef.current = filterKey
 
-    if (currentSlug || currentProfileUsername || authPage || isWriteRoute || isTagsPage) return undefined
+    if (currentSlug || currentProfileUsername || authPage || isWriteRoute || isTagsPage || isBookmarksPage) return undefined
     if (selectedTag && tagsStatus === 'loading') return undefined
 
     const controller = new AbortController()
@@ -1780,7 +1831,7 @@ function App() {
       window.clearTimeout(debounce)
       controller.abort()
     }
-  }, [authPage, currentProfileUsername, currentSlug, isTagsPage, isWriteRoute, postSort, retryCount, search, selectedTag, selectedTagSlug, tagsStatus])
+  }, [authPage, currentProfileUsername, currentSlug, isBookmarksPage, isTagsPage, isWriteRoute, postSort, retryCount, search, selectedTag, selectedTagSlug, tagsStatus])
 
   const loadMorePosts = async () => {
     if (!hasMore || loadMoreControllerRef.current) return
@@ -1883,6 +1934,9 @@ function App() {
         setBookmarkedPosts((current) => result.bookmarked
           ? current.includes(id) ? current : [...current, id]
           : current.filter((postId) => postId !== id))
+        if (!result.bookmarked) {
+          setSavedPosts((current) => current.filter((post) => post.id !== id))
+        }
       }
     } catch (error) {
       setInteractionError(error instanceof Error ? error.message : `Could not update this ${interaction}.`)
@@ -1896,7 +1950,7 @@ function App() {
     ? selectedTagDetails.publishedPostCount
     : feedStatus === 'success' ? posts.length : null
 
-  if (authPage || (isWriteRoute && !isAuthenticated)) {
+  if (authPage || ((isWriteRoute || isBookmarksPage) && !isAuthenticated)) {
     return (
       <div className="app-shell auth-shell">
         <AuthPage
@@ -1930,6 +1984,7 @@ function App() {
             if (item === 'Home') navigateTo('/')
             if (item === 'Explore') navigateTo('/explore')
             if (item === 'Tags') navigateTo('/tags')
+            if (item === 'Bookmarks') navigateTo('/bookmarks')
             if (item === 'Following') {
               navigateTo('/')
               setActiveTab('Following')
@@ -1977,6 +2032,59 @@ function App() {
               }}
               onTagClick={selectTag}
             />
+          ) : isBookmarksPage ? (
+            <>
+              <div className="feed-heading">
+                <div>
+                  <p className="eyebrow">YOUR LIBRARY</p>
+                  <h1>Bookmarks<span className="heading-period">.</span></h1>
+                  <p className="feed-subtitle">Stories you’ve saved for later.</p>
+                </div>
+              </div>
+              {interactionError && <p className="interaction-error" role="alert">{interactionError}</p>}
+              {savedPostsStatus === 'loading' ? (
+                <div className="empty-state feed-status" role="status">
+                  <span className="feed-spinner" aria-hidden="true" />
+                  <h2>Loading bookmarks</h2>
+                  <p>Fetching your saved stories.</p>
+                </div>
+              ) : savedPostsStatus === 'error' ? (
+                <div className="empty-state feed-status" role="alert">
+                  <div className="empty-state-icon"><Icon name="bookmark" size={22} /></div>
+                  <h2>Bookmarks couldn’t be loaded</h2>
+                  <p>{savedPostsError}</p>
+                  <button type="button" onClick={() => {
+                    setSavedPostsStatus('loading')
+                    setSavedPostsRetryCount((count) => count + 1)
+                  }}>Try again</button>
+                </div>
+              ) : savedPosts.length === 0 ? (
+                <div className="empty-state feed-status">
+                  <div className="empty-state-icon"><Icon name="bookmark" size={22} /></div>
+                  <h2>No bookmarks yet</h2>
+                  <p>Save stories you want to come back to and they’ll show up here.</p>
+                  <button type="button" onClick={() => navigateTo('/explore')}>Explore stories</button>
+                </div>
+              ) : (
+                <div className="post-list">
+                  {savedPosts.map((post) => (
+                    <PostCard
+                      key={post.id}
+                      post={post}
+                      tagOptions={availableTags}
+                      isLiked={likedPosts.includes(post.id)}
+                      isBookmarked={bookmarkedPosts.includes(post.id)}
+                      isPending={pendingInteractions.includes(`like-${post.id}`) || pendingInteractions.includes(`bookmark-${post.id}`)}
+                      onLike={(id, isActive) => updateInteraction(id, 'like', isActive)}
+                      onBookmark={(id, isActive) => updateInteraction(id, 'bookmark', isActive)}
+                      onOpenPost={openPost}
+                      onNavigateProfile={navigateToProfile}
+                      onTagClick={selectTag}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
           ) : (
             <>
           <div className="feed-heading">
@@ -2138,6 +2246,7 @@ function App() {
               if (item.label === 'Home') navigateTo('/')
               if (item.label === 'Explore') navigateTo('/explore')
               if (item.label === 'Tags') navigateTo('/tags')
+              if (item.label === 'Bookmarks') navigateTo('/bookmarks')
               if (item.label === 'Following') {
                 navigateTo('/')
                 setActiveTab('Following')

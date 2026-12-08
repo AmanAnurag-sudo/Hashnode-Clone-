@@ -292,6 +292,39 @@ const getMyInteractions = async (req, res) => {
   }
 };
 
+const getMyBookmarks = async (req, res) => {
+  try {
+    const bookmarks = await Bookmark.find({ user: req.user._id })
+      .sort({ createdAt: -1 })
+      .populate({
+        path: 'post',
+        match: Post.publishedFilter(),
+        populate: { path: 'author', select: 'name username profileImage' }
+      });
+    const posts = bookmarks.map(({ post }) => post).filter(Boolean);
+    const likeCounts = await Like.aggregate([
+      { $match: { post: { $in: posts.map((post) => post._id) } } },
+      { $group: { _id: '$post', count: { $sum: 1 } } }
+    ]);
+    const countsByPostId = new Map(
+      likeCounts.map(({ _id, count }) => [_id.toString(), count])
+    );
+
+    return res.status(200).json({
+      success: true,
+      posts: posts.map((post) => ({
+        ...serializePost(post),
+        likes: countsByPostId.get(post._id.toString()) || 0
+      }))
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
 const updatePostInteraction = async (req, res, Model, interaction) => {
   try {
     const post = await Post.findOne({
@@ -544,6 +577,7 @@ module.exports = {
   createPost,
   getPosts,
   getMyInteractions,
+  getMyBookmarks,
   likePost,
   unlikePost,
   bookmarkPost,

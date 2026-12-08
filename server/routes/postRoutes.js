@@ -5,6 +5,7 @@ const {
   createPost,
   getPosts,
   getMyInteractions,
+  getMyBookmarks,
   likePost,
   unlikePost,
   bookmarkPost,
@@ -26,6 +27,7 @@ const authMiddleware = require('../middleware/authMiddleware');
 router.get('/', getPosts);
 router.get('/search', searchPosts);
 router.get('/mine/interactions', authMiddleware, getMyInteractions);
+router.get('/mine/bookmarks', authMiddleware, getMyBookmarks);
 router.get('/mine', authMiddleware, getMyPosts);
 router.get('/:postId/comments', getCommentsForPost);
 router.post('/:postId/comments', authMiddleware, createComment);
