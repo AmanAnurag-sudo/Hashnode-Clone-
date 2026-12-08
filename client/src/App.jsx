@@ -800,9 +800,20 @@ function CommentItem({
   const [replyContent, setReplyContent] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [avatarImageFailed, setAvatarImageFailed] = useState(false)
   const author = comment.author && typeof comment.author === 'object'
     ? comment.author
     : null
+  const authorName = author?.name || 'Community member'
+  const initials = authorName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase() || 'CM'
+  const profileImage = typeof author?.profileImage === 'string'
+    ? author.profileImage
+    : ''
   const createdAt = new Date(comment.createdAt)
   const date = Number.isNaN(createdAt.getTime())
     ? 'Date unavailable'
@@ -832,7 +843,17 @@ function CommentItem({
     <article className="comment-item">
       <div className="comment-content">
         <div className="comment-meta">
-          <strong>{author?.name || 'Community member'}</strong>
+          <div className="avatar avatar-sky comment-avatar" aria-hidden="true">
+            {profileImage && !avatarImageFailed ? (
+              <img
+                className="post-avatar-image"
+                src={profileImage}
+                alt=""
+                onError={() => setAvatarImageFailed(true)}
+              />
+            ) : initials}
+          </div>
+          <strong>{authorName}</strong>
           <time dateTime={comment.createdAt || undefined}>{date}</time>
         </div>
         <p>{comment.content}</p>

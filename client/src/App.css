@@ -1088,8 +1088,14 @@
 .comment-meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 9px;
+}
+
+.comment-avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 10px;
 }
 
 .comment-meta strong {
