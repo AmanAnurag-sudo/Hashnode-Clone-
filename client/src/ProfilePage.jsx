@@ -56,7 +56,7 @@ function ProfileAvatar({ user, size = 'large' }) {
   )
 }
 
-function ProfilePage({ username, currentUser, currentUserError, isAuthenticated, onOpenPost, onNavigateProfile }) {
+function ProfilePage({ username, currentUser, currentUserError, isAuthenticated, onOpenPost, onNavigateProfile, onFollowChange }) {
   const [profile, setProfile] = useState(null)
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
@@ -202,6 +202,7 @@ function ProfilePage({ username, currentUser, currentUserError, isAuthenticated,
         }))
       }
       setFollowStatus(nextFollowing ? 'You are now following this author.' : 'You unfollowed this author.')
+      onFollowChange()
 
       if (activeList === 'followers') {
         await loadList('followers')
@@ -320,7 +321,12 @@ function ProfilePage({ username, currentUser, currentUserError, isAuthenticated,
               </button>
             )
           ) : (
-            <a className="profile-primary-button" href="/login">Sign in to follow</a>
+            <a
+              className="profile-primary-button"
+              href={`/login?next=${encodeURIComponent(`/users/${username}`)}`}
+            >
+              Sign in to follow
+            </a>
           )}
         </div>
         {profile.bio && <p className="profile-bio">{profile.bio}</p>}

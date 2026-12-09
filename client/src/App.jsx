@@ -112,6 +112,7 @@ function getProfileUsernameFromPath() {
 
 const iconPaths = {
   bookmark: <path d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-4-6 4V4.75Z" />,
+  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   compass: <><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z" /></>,
   heart: <path d="M20.8 8.8c0 4.4-8.8 10-8.8 10S3.2 13.2 3.2 8.8a4.3 4.3 0 0 1 8.8-1 4.3 4.3 0 0 1 8.8 1Z" />,
@@ -176,6 +177,188 @@ function ThemeToggle({ theme, onToggle }) {
   )
 }
 
+function NotificationBell({ isAuthenticated, onNavigate, onNavigateProfile }) {
+  const [notifications, setNotifications] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [isOpen, setIsOpen] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [markingId, setMarkingId] = useState('')
+  const [refreshRevision, setRefreshRevision] = useState(0)
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined
+
+    const controller = new AbortController()
+    const loadNotifications = async () => {
+      setIsLoading(true)
+      try {
+        const token = window.localStorage.getItem('hashnode-token')
+        if (!token) throw new Error('Sign in again to view notifications.')
+
+        const response = await fetch('/api/notifications', {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        })
+        const result = await response.json().catch(() => null)
+        if (!response.ok || !result?.success || !Array.isArray(result.notifications)) {
+          throw new Error(result?.message || `Could not load notifications (HTTP ${response.status}).`)
+        }
+
+        setNotifications(result.notifications)
+        setUnreadCount(Number.isInteger(result.unreadCount) ? result.unreadCount : 0)
+        setError('')
+      } catch (loadError) {
+        if (loadError.name !== 'AbortError') {
+          setError(loadError instanceof Error ? loadError.message : 'Could not load notifications.')
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false)
+      }
+    }
+
+    loadNotifications()
+    const intervalId = window.setInterval(loadNotifications, 30000)
+    return () => {
+      controller.abort()
+      window.clearInterval(intervalId)
+    }
+  }, [isAuthenticated, refreshRevision])
+
+  const markAsRead = async (notification) => {
+    if (notification.readAt || markingId) return
+    const notificationId = String(notification._id)
+    setMarkingId(notificationId)
+    setError('')
+    try {
+      const token = window.localStorage.getItem('hashnode-token')
+      if (!token) throw new Error('Sign in again to update notifications.')
+      const response = await fetch(`/api/notifications/${encodeURIComponent(notificationId)}/read`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok || !result?.success || !result.notification) {
+        throw new Error(result?.message || `Could not update notification (HTTP ${response.status}).`)
+      }
+
+      setNotifications((current) => current.map((item) =>
+        String(item._id) === notificationId ? { ...item, readAt: result.notification.readAt } : item
+      ))
+      setUnreadCount((count) => Math.max(0, count - 1))
+    } catch (markError) {
+      setError(markError instanceof Error ? markError.message : 'Could not update notification.')
+    } finally {
+      setMarkingId('')
+    }
+  }
+
+  const getNotificationTarget = (notification) => {
+    if (notification.type === 'new_follower' && notification.actor?.username) {
+      return `/users/${encodeURIComponent(notification.actor.username)}`
+    }
+    if (notification.post?.slug) return `/posts/${encodeURIComponent(notification.post.slug)}`
+    return ''
+  }
+
+  const openNotification = (event, notification) => {
+    const target = getNotificationTarget(notification)
+    if (!target) return
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    setIsOpen(false)
+    if (notification.type === 'new_follower' && notification.actor?.username) {
+      onNavigateProfile(notification.actor.username)
+    } else {
+      onNavigate(target)
+    }
+  }
+
+  if (!isAuthenticated) return null
+
+  return (
+    <div className="notification-control">
+      <button
+        className="notification-button"
+        type="button"
+        aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
+        aria-expanded={isOpen}
+        aria-controls="notification-dropdown"
+        onClick={() => {
+          const shouldOpen = !isOpen
+          setIsOpen(shouldOpen)
+          if (shouldOpen) setRefreshRevision((revision) => revision + 1)
+        }}
+      >
+        <Icon name="bell" size={19} />
+        {unreadCount > 0 && (
+          <span className="notification-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+        )}
+      </button>
+      {isOpen && (
+        <section className="notification-dropdown" id="notification-dropdown" aria-label="Notifications">
+          <div className="notification-heading">
+            <h2>Notifications</h2>
+            {unreadCount > 0 && <span>{unreadCount} unread</span>}
+          </div>
+          {error && <p className="notification-error" role="alert">{error}</p>}
+          {isLoading && notifications.length === 0 ? (
+            <p className="notification-empty" role="status">Loading notifications…</p>
+          ) : notifications.length === 0 ? (
+            <p className="notification-empty">You’re all caught up.</p>
+          ) : (
+            <div className="notification-list">
+              {notifications.map((notification) => {
+                const target = getNotificationTarget(notification)
+                const isUnread = !notification.readAt
+                const actorName = notification.actor?.name || notification.actor?.username || 'Someone'
+                return (
+                  <article
+                    className={`notification-item${isUnread ? ' is-unread' : ''}`}
+                    key={notification._id}
+                  >
+                    {target ? (
+                      <a href={target} onClick={(event) => openNotification(event, notification)}>
+                        <strong>{actorName}</strong>
+                        {notification.type === 'new_follower'
+                          ? ' started following you.'
+                          : ` commented on “${notification.post?.title || 'your post'}”.`}
+                      </a>
+                    ) : (
+                      <p>
+                        <strong>{actorName}</strong>
+                        {notification.type === 'new_follower'
+                          ? ' started following you.'
+                          : ' commented on your post.'}
+                      </p>
+                    )}
+                    <div className="notification-item-footer">
+                      <time dateTime={notification.createdAt || undefined}>
+                        {notification.createdAt && !Number.isNaN(new Date(notification.createdAt).getTime())
+                          ? new Date(notification.createdAt).toLocaleString()
+                          : 'Recently'}
+                      </time>
+                      {isUnread && (
+                        <button
+                          type="button"
+                          disabled={markingId === String(notification._id)}
+                          onClick={() => markAsRead(notification)}
+                        >
+                          {markingId === String(notification._id) ? 'Marking…' : 'Mark read'}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
 function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, currentUser, onLogout, onNavigateProfile, onNavigate, pathname }) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
 
@@ -205,6 +388,12 @@ function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, curr
           <kbd>⌘ K</kbd>
         </label>
         <div className="header-actions">
+          <NotificationBell
+            key={currentUser?._id || (isAuthenticated ? 'authenticated' : 'signed-out')}
+            isAuthenticated={isAuthenticated}
+            onNavigate={onNavigate}
+            onNavigateProfile={onNavigateProfile}
+          />
           <button
             className="icon-button mobile-search-toggle"
             type="button"

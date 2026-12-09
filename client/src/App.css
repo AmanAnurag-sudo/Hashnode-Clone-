@@ -2843,6 +2843,226 @@
   }
 }
 
+.notification-control {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.notification-button {
+  position: relative;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+}
+
+.notification-button:hover {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.notification-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  min-width: 18px;
+  height: 18px;
+  place-items: center;
+  padding: 0 4px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.notification-dropdown {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 12px);
+  right: 0;
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(440px, calc(100vh - 100px));
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+  color: #334155;
+}
+
+.notification-heading {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+}
+
+.notification-heading h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.notification-heading > span {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.notification-list {
+  display: grid;
+}
+
+.notification-item {
+  padding: 12px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.notification-item.is-unread {
+  background: #eff6ff;
+}
+
+.notification-item > a,
+.notification-item > p {
+  display: block;
+  margin: 0;
+  color: #334155;
+  text-decoration: none;
+}
+
+.notification-item > a:hover {
+  color: #2563eb;
+}
+
+.notification-item strong {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.notification-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.notification-item-footer time {
+  color: #94a3b8;
+  font-size: 10px;
+}
+
+.notification-item-footer button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.notification-item-footer button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.notification-empty,
+.notification-error {
+  margin: 0;
+  padding: 18px 16px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.notification-error {
+  color: #b91c1c;
+}
+
+[data-theme='dark'] .notification-button,
+[data-theme='dark'] .notification-dropdown {
+  border-color: #263449;
+  background: #111a2b;
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .notification-button:hover {
+  background: #1b2940;
+  color: #93c5fd;
+}
+
+[data-theme='dark'] .notification-badge {
+  border-color: #111a2b;
+}
+
+[data-theme='dark'] .notification-heading {
+  border-color: #263449;
+  background: #111a2b;
+}
+
+[data-theme='dark'] .notification-heading h2,
+[data-theme='dark'] .notification-item strong {
+  color: #e2e8f0;
+}
+
+[data-theme='dark'] .notification-heading > span,
+[data-theme='dark'] .notification-item-footer time,
+[data-theme='dark'] .notification-empty {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .notification-item {
+  border-color: #263449;
+}
+
+[data-theme='dark'] .notification-item.is-unread {
+  background: #172b4d;
+}
+
+[data-theme='dark'] .notification-item > a,
+[data-theme='dark'] .notification-item > p {
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .notification-item > a:hover,
+[data-theme='dark'] .notification-item-footer button {
+  color: #93c5fd;
+}
+
+@media (max-width: 560px) {
+  .notification-button {
+    width: 35px;
+    height: 35px;
+  }
+
+  .notification-dropdown {
+    position: fixed;
+    top: 66px;
+    right: 10px;
+    width: min(360px, calc(100vw - 20px));
+    max-height: calc(100vh - 82px);
+  }
+}
+
 [data-theme='dark'] .load-more-button:hover:not(:disabled) {
   border-color: #3b82f6;
   background: #172b4d;

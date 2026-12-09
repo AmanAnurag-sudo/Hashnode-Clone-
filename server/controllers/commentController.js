@@ -1,11 +1,12 @@
 const Comment = require('../models/Comment');
 const Post = require('../models/Post');
+const createNotification = require('../utils/createNotification');
 
 const findPublishedPost = (postId) =>
   Post.findOne({
     _id: postId,
     ...Post.publishedFilter()
-  }).select('_id');
+  }).select('_id author');
 
 const getCommentContent = (body) =>
   body && typeof body.content === 'string' ? body.content.trim() : '';
@@ -80,6 +81,15 @@ const createComment = async (req, res) => {
       author: req.user._id,
       post: post._id
     });
+    if (!post.author.equals(req.user._id)) {
+      await createNotification({
+        recipient: post.author,
+        actor: req.user._id,
+        type: 'new_comment',
+        post: post._id,
+        comment: comment._id
+      }, 'new comment');
+    }
     await comment.populate('author', 'name username profileImage');
 
     return res.status(201).json({
@@ -129,6 +139,15 @@ const replyToComment = async (req, res) => {
       post: post._id,
       parentComment: parentComment._id
     });
+    if (!post.author.equals(req.user._id)) {
+      await createNotification({
+        recipient: post.author,
+        actor: req.user._id,
+        type: 'new_comment',
+        post: post._id,
+        comment: comment._id
+      }, 'new comment');
+    }
     await comment.populate('author', 'name username profileImage');
 
     return res.status(201).json({

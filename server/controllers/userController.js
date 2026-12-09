@@ -2,6 +2,8 @@
 const User = require('../models/Users');
 const Post = require('../models/Post');
 const Follow = require('../models/Follow');
+const createNotification = require('../utils/createNotification');
+const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const findUserByIdentifier = async (identifier) => {
@@ -19,15 +21,16 @@ const registerUser = async (req, res) => {
   try {
     const { name, username, email, password } = req.body;
 
-    if (!name || !username || !email || !password) {
+    if (!name || !username || typeof email !== 'string' || !email.trim() || !password) {
       return res.status(400).json({
         success: false,
         message: 'Please provide all required fields'
       });
     }
 
+    const normalizedEmail = email.trim().toLowerCase();
     const existingUser = await User.findOne({
-      $or: [{ email }, { username }]
+      $or: [{ email: normalizedEmail }, { username }]
     });
 
     if (existingUser) {
@@ -42,7 +45,7 @@ const registerUser = async (req, res) => {
     const user = await User.create({
       name,
       username,
-      email,
+      email: normalizedEmail,
       password: hashedPassword
     });
 
@@ -69,14 +72,19 @@ const loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || !email.trim() || !password) {
       return res.status(400).json({
         success: false,
         message: 'Please provide email and password'
       });
     }
 
-    const user = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    console.log('Login normalized email:', normalizedEmail);
+    console.log('Login database:', mongoose.connection.name);
+    console.log('Login collection:', User.collection.name);
+    const user = await User.findOne({ email: normalizedEmail });
+    console.log('Login user found:', Boolean(user));
 
     if (!user) {
       return res.status(401).json({
@@ -86,6 +94,7 @@ const loginUser = async (req, res) => {
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
+    console.log('Login password matched:', isMatch);
 
     if (!isMatch) {
       return res.status(401).json({
@@ -210,6 +219,12 @@ const followUser = async (req, res) => {
       follower: req.user._id,
       following: userToFollow._id
     });
+
+    await createNotification({
+      recipient: userToFollow._id,
+      actor: req.user._id,
+      type: 'new_follower'
+    }, 'new follower');
 
     return res.status(201).json({
       success: true,
