@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
 import ProfilePage from './ProfilePage.jsx'
 import './App.css'
 
@@ -757,7 +758,9 @@ function PostDetail({ slug, onBack, onNavigateProfile, isAuthenticated, currentU
           <p className="post-detail-no-tags">No tags</p>
         )}
       </header>
-      <div className="post-detail-content">{content}</div>
+      <div className="post-detail-content markdown-content">
+        <ReactMarkdown>{content}</ReactMarkdown>
+      </div>
       <CommentsSection
         postId={post._id}
         slug={post.slug || slug}
@@ -1106,6 +1109,7 @@ function WritePage({ postId, isEditor, onNavigate }) {
   const [posts, setPosts] = useState([])
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
+  const [showPreview, setShowPreview] = useState(false)
   const [coverImage, setCoverImage] = useState('')
   const [tags, setTags] = useState('')
   const [pageStatus, setPageStatus] = useState('loading')
@@ -1248,7 +1252,37 @@ function WritePage({ postId, isEditor, onNavigate }) {
         pageStatus === 'success' && (
           <form className="write-form" onSubmit={savePost}>
             <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required /></label>
-            <label>Content<textarea value={content} onChange={(event) => setContent(event.target.value)} rows={14} required /></label>
+            <div className="write-content-field">
+              <div className="write-content-toolbar">
+                <label htmlFor="post-content">Content</label>
+                <button
+                  className="write-preview-toggle"
+                  type="button"
+                  aria-pressed={showPreview}
+                  onClick={() => setShowPreview((visible) => !visible)}
+                >
+                  {showPreview ? 'Hide preview' : 'Live preview'}
+                </button>
+              </div>
+              <div className={`write-content-layout${showPreview ? ' has-preview' : ''}`}>
+                <textarea
+                  id="post-content"
+                  className="write-content-editor"
+                  value={content}
+                  onChange={(event) => setContent(event.target.value)}
+                  rows={14}
+                  required
+                />
+                {showPreview && (
+                  <section className="write-preview" aria-label="Markdown preview">
+                    <h2>Preview</h2>
+                    <div className="markdown-content">
+                      {content ? <ReactMarkdown>{content}</ReactMarkdown> : <p>Write some Markdown to see a preview.</p>}
+                    </div>
+                  </section>
+                )}
+              </div>
+            </div>
             <label>Cover image URL<input type="url" value={coverImage} onChange={(event) => setCoverImage(event.target.value)} /></label>
             <label>Tags <span>(comma separated)</span><input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="react, javascript" /></label>
             <div className="write-form-actions">
