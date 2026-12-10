@@ -6,6 +6,14 @@ import './App.css'
 const avatarColors = ['avatar-lilac', 'avatar-sky', 'avatar-peach', 'avatar-mint']
 const publicPostPageSize = 10
 
+function isUnmodifiedPrimaryClick(event) {
+  return event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+}
+
 function getPublicPostsUrl(page, search, tagSlug, sort) {
   const params = new URLSearchParams({
     page: String(page),
@@ -264,7 +272,7 @@ function NotificationBell({ isAuthenticated, onNavigate, onNavigateProfile }) {
   const openNotification = (event, notification) => {
     const target = getNotificationTarget(notification)
     if (!target) return
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (!isUnmodifiedPrimaryClick(event)) return
     event.preventDefault()
     setIsOpen(false)
     if (notification.type === 'new_follower' && notification.actor?.username) {
@@ -368,10 +376,12 @@ function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, curr
         <Logo />
         <nav className="top-links" aria-label="Main navigation">
           <a className={`top-link ${pathname === '/' ? 'active' : ''}`} href="/" onClick={(event) => {
+            if (!isUnmodifiedPrimaryClick(event)) return
             event.preventDefault()
             onNavigate('/')
           }}>Home</a>
           <a className={`top-link ${pathname === '/explore' ? 'active' : ''}`} href="/explore" onClick={(event) => {
+            if (!isUnmodifiedPrimaryClick(event)) return
             event.preventDefault()
             onNavigate('/explore')
           }}>Explore</a>
@@ -407,6 +417,7 @@ function Header({ search, setSearch, theme, onToggleTheme, isAuthenticated, curr
             className="write-button"
             href={isAuthenticated ? '/write' : '/login?next=%2Fwrite'}
             onClick={(event) => {
+              if (!isUnmodifiedPrimaryClick(event)) return
               event.preventDefault()
               onNavigate(isAuthenticated ? '/write' : '/login?next=%2Fwrite')
             }}
@@ -625,6 +636,7 @@ function Sidebar({ activeItem, onNavigate, onWrite }) {
         <strong>Your ideas deserve an audience.</strong>
         <p>Share what you know with the developer community.</p>
         <a href="/write" onClick={(event) => {
+          if (!isUnmodifiedPrimaryClick(event)) return
           event.preventDefault()
           onWrite()
         }}>Start writing <span aria-hidden="true">→</span></a>
@@ -650,7 +662,7 @@ function PostCard({ post, tagOptions, isLiked, isBookmarked, isPending, onLike, 
             aria-label={post.username ? `View ${post.author}'s profile` : undefined}
             onClick={(event) => {
               if (!post.username) return
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              if (!isUnmodifiedPrimaryClick(event)) return
               event.preventDefault()
               onNavigateProfile(post.username)
             }}
@@ -671,7 +683,7 @@ function PostCard({ post, tagOptions, isLiked, isBookmarked, isPending, onLike, 
               href={post.username ? `/users/${encodeURIComponent(post.username)}` : undefined}
               onClick={(event) => {
                 if (!post.username) return
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                if (!isUnmodifiedPrimaryClick(event)) return
                 event.preventDefault()
                 onNavigateProfile(post.username)
               }}
@@ -685,16 +697,7 @@ function PostCard({ post, tagOptions, isLiked, isBookmarked, isPending, onLike, 
           className="post-title"
           href={`/posts/${encodeURIComponent(post.slug)}`}
           onClick={(event) => {
-            if (
-              event.button !== 0 ||
-              event.metaKey ||
-              event.ctrlKey ||
-              event.shiftKey ||
-              event.altKey
-            ) {
-              return
-            }
-
+            if (!isUnmodifiedPrimaryClick(event)) return
             event.preventDefault()
             onOpenPost(post.slug)
           }}
@@ -710,6 +713,7 @@ function PostCard({ post, tagOptions, isLiked, isBookmarked, isPending, onLike, 
 
             return (
               <a href={`/explore?tag=${encodeURIComponent(tagSlug)}`} key={tag} onClick={(event) => {
+                if (!isUnmodifiedPrimaryClick(event)) return
                 event.preventDefault()
                 onTagClick(tagSlug)
               }}>#{tag}</a>
@@ -1414,6 +1418,7 @@ function WritePage({ postId, isEditor, onNavigate }) {
       {isEditor ? (
         <>
           <a className="write-back-link" href="/write" onClick={(event) => {
+            if (!isUnmodifiedPrimaryClick(event)) return
             event.preventDefault()
             onNavigate('/write')
           }}>← Your stories</a>
@@ -1508,6 +1513,7 @@ function RightSidebar({ tags, status, error, onTagClick, onViewAllTags }) {
         <div className="rail-heading">
           <h2>Explore topics</h2>
           <a href="/tags" onClick={(event) => {
+            if (!isUnmodifiedPrimaryClick(event)) return
             event.preventDefault()
             onViewAllTags()
           }}>See all</a>
@@ -1521,6 +1527,7 @@ function RightSidebar({ tags, status, error, onTagClick, onViewAllTags }) {
               href={`/explore?tag=${encodeURIComponent(tag.slug)}`}
               key={tag.slug}
               onClick={(event) => {
+                if (!isUnmodifiedPrimaryClick(event)) return
                 event.preventDefault()
                 onTagClick(tag.slug)
               }}
@@ -1575,6 +1582,7 @@ function TagsPage({ tags, status, error, onRetry, onTagClick }) {
               href={`/explore?tag=${encodeURIComponent(tag.slug)}`}
               key={tag.slug}
               onClick={(event) => {
+                if (!isUnmodifiedPrimaryClick(event)) return
                 event.preventDefault()
                 onTagClick(tag.slug)
               }}
@@ -2359,6 +2367,7 @@ function App() {
             </div>
             {selectedTag ? (
               <a className="tag-back-link" href="/tags" onClick={(event) => {
+                if (!isUnmodifiedPrimaryClick(event)) return
                 event.preventDefault()
                 navigateTo('/tags')
               }}>← Back to Tags</a>
