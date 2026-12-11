@@ -3,6 +3,10 @@
     {
       "source": "/api/(.*)",
       "destination": "https://hashnode-clone-2bug.onrender.com/api/$1"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }
