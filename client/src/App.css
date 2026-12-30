@@ -2699,6 +2699,16 @@
   border-color: #263449;
 }
 
+[data-theme='dark'] .feed-tab {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .feed-tab:hover,
+[data-theme='dark'] .feed-tab:focus-visible,
+[data-theme='dark'] .feed-tab.active {
+  color: #e2e8f0;
+}
+
 [data-theme='dark'] .feed-sort {
   color: #94a3b8;
 }
