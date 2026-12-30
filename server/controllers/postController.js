@@ -7,6 +7,16 @@ const { getPublicPosts, isValidPostSort } = require('../utils/publicPosts');
 const isValidPostStatus = (status) =>
   status === 'draft' || status === 'published';
 
+const createPostSlug = (title) =>
+  title
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'post';
+
+const isValidPostSlug = (slug) =>
+  typeof slug === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
+
 const isValidTagList = (tags) =>
   Array.isArray(tags) &&
   tags.every((tag) => typeof tag === 'string' && tag.trim().length > 0);
@@ -133,11 +143,7 @@ const createPost = async (req, res) => {
     }
 
     const resolvedTags = await resolvePostTags(tags);
-    const baseSlug = title
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'post';
+    const baseSlug = createPostSlug(title);
     let slug = baseSlug;
     let suffix = 0;
     let post;
@@ -495,6 +501,9 @@ const updatePost = async (req, res) => {
       });
     }
 
+    const titleChanged =
+      hasUpdate('title') && updates.title.trim() !== post.title;
+
     if (hasUpdate('title')) {
       post.title = updates.title.trim();
     }
@@ -520,7 +529,38 @@ const updatePost = async (req, res) => {
     post.tags = resolvedTags.names;
     post.tagRefs = resolvedTags.references;
 
-    await post.save();
+    if (titleChanged || !isValidPostSlug(post.slug)) {
+      const baseSlug = createPostSlug(post.title);
+      let suffix = 0;
+
+      while (true) {
+        const slug = suffix === 0 ? baseSlug : `${baseSlug}-${suffix}`;
+        const existingPost = await Post.exists({
+          slug,
+          _id: { $ne: post._id }
+        });
+
+        if (existingPost) {
+          suffix += 1;
+          continue;
+        }
+
+        post.slug = slug;
+
+        try {
+          await post.save();
+          break;
+        } catch (error) {
+          if (error.code !== 11000) {
+            throw error;
+          }
+
+          suffix += 1;
+        }
+      }
+    } else {
+      await post.save();
+    }
 
     return res.status(200).json({
       success: true,

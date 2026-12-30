@@ -2629,6 +2629,10 @@
   color: #e2e8f0;
 }
 
+[data-theme='dark'] .page-layout {
+  background: var(--card-bg);
+}
+
 [data-theme='dark'] .topbar,
 [data-theme='dark'] .mobile-nav {
   border-color: #263449;
